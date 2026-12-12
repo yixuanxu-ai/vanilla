@@ -23,4 +23,6 @@ PY
 "$py" -m pytest -q tests
 "$py" -m pip install -q numpy pillow pycocotools onnx onnxruntime || echo "some reference packages have no build here"
 "$py" -m pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu || "$py" -m pip install -q torch torchvision || true
+# PyTorch 2.2, the last for Intel Macs, needs NumPy 1
+"$py" -c "import torch; torch.zeros(1).numpy()" 2>/dev/null || "$py" -m pip install -q "numpy<2"
 "$py" -m pytest -q tests
