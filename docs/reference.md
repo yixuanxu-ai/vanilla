@@ -75,6 +75,10 @@ Returns the history, one dict per epoch: `epoch`, `loss`, `box_loss`, `object_lo
 The model ends with the weights of its best epoch: highest mAP50-95, then lowest validation loss. Without
 validation, with the last ones. Gradients are clipped to a norm of 10.
 
+**The automatic rate** is 3 × the rate at which the loss starts to fall, at most a tenth of the rate with the lowest loss, and at most 0.01
+(AdamW) or 0.1 (SGD). When the loss never falls clearly, as in a model that is already trained, it is a tenth of the rate at which the
+loss starts to climb. The weights are put back after the test.
+
 **The loss.** 5 × (1 − CIoU) for boxes, and binary cross-entropy for objectness (the target is the box's IoU) and classes, each divided by
 the number of responsible cells. An object belongs to the level whose stride fits its size, and to any other level
 within a factor of 2, at the cells within 1.5 strides of its centre and inside its box. A contested cell takes the smaller object.

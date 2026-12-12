@@ -10,7 +10,7 @@ import time
 from . import _native as N
 from . import _plan, _ui, device as devices, vnl
 from .data import Dataset, Split
-from .errors import ConfigError, options
+from .errors import ConfigError, numpy_for, options
 from .tensor import manual_seed, randn
 
 
@@ -166,7 +166,7 @@ def _in_torch(model):
 
 
 def _compare(model, name, x, ours, seconds):
-    import numpy as np
+    np = numpy_for("compare=")
     threads = N.lib.vn_num_threads()
     a = np.array(x)
     if name == "pytorch":
@@ -216,6 +216,8 @@ def benchmark(model, dataset=None, device="auto", compare=(), batch_size=8, seco
     if not hasattr(model, "_outputs"):
         raise ConfigError(f"benchmark takes a model, got {type(model).__name__}.", None, "vanilla.benchmark(vanilla.load('model.vnl'))")
     compare = [compare] if isinstance(compare, str) else list(compare)
+    if compare:
+        numpy_for("compare=")
     for c in compare:
         if c not in ("pytorch", "onnxruntime"):
             raise ConfigError(f"cannot compare with {c!r}.", "the runtimes are 'pytorch' and 'onnxruntime'.")

@@ -223,7 +223,20 @@ small = vanilla.quantize(model, "int8")                    # round a trained mod
 model.train(..., qat="int4")                               # or train for it
 ```
 
-Formats: `int8`, `int4` (one scale per filter), `fp16`, `bf16`. <!--QUANT-->
+Formats: `int8`, `int4` (one scale per filter), `fp16`, `bf16`.
+
+The pedestrian detector from the [full example](#full-example-a-pedestrian-detector), one training run each:
+
+| Weights | File | val mAP50 (34 pictures) | test mAP50 (17 pictures) |
+|---|---|---|---|
+| float32 | 5.02 MB | 0.901 | 0.849 |
+| fp16 | 2.57 MB | 0.901 | 0.849 |
+| bf16 | 2.57 MB | 0.901 | 0.846 |
+| int8 | 1.34 MB | 0.901 | 0.838 |
+| int4, rounded after training | 0.73 MB | 0.707 | 0.637 |
+| **int4, trained with `qat="int4"`** | 0.73 MB | 0.897 | 0.815 |
+
+Rounding to fp16 or int8 costs little; int4 needs `qat`.
 
 Quantized weights make the **file** smaller. The model still computes in float32, so it is not faster.
 

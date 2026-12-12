@@ -5,7 +5,7 @@ import ctypes as C
 
 from . import _native as N
 from . import _trace
-from .errors import ConfigError, EngineError, ShapeError
+from .errors import ConfigError, EngineError, ShapeError, numpy_for
 
 _grad = False
 
@@ -92,8 +92,7 @@ class Tensor:
 
     def numpy(self):
         """A NumPy copy (needs numpy installed)."""
-        import numpy
-        return numpy.array(self)
+        return numpy_for("x.numpy()").array(self)
 
     def tolist(self):
         flat = list(self._buffer())
@@ -241,7 +240,7 @@ def _floats(data):
     if isinstance(data, Tensor):
         return data._buffer(), data.shape
     if hasattr(data, "__array_interface__"):
-        import numpy
+        numpy = numpy_for("making a tensor from an array")
         a = numpy.ascontiguousarray(numpy.asarray(data), dtype="<f4")
         return (N.F * a.size).from_buffer_copy(a.tobytes()), _shape(a.shape or (1,))
     shape, probe = [], data

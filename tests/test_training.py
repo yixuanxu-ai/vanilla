@@ -173,3 +173,23 @@ def test_kill_then_run_again(shapes, tmp_path):
     assert subprocess.run([sys.executable, script, "die"], env=env).returncode == -9
     p = subprocess.run([sys.executable, script], env=env, capture_output=True, text=True, encoding="utf-8")
     assert "was interrupted: continuing" in p.stdout and "Epoch 3/4" in p.stdout and "Epoch 1/4" not in p.stdout and "epochs 4" in p.stdout, p.stdout + p.stderr
+
+
+def test_rate_of_a_trained_model_is_not_noise():
+    from vanilla.train import _pick_rate
+    lrs = [1e-5 * 1e5 ** (i / 99) for i in range(100)]
+    wiggle = [1 + 0.02 * ((i * 37) % 11 - 5) / 5 for i in range(100)]
+    trained = [w * (1 if r < 0.03 else 1 + 20 * (r - 0.03)) for w, r in zip(wiggle, lrs)]
+    lr, why = _pick_rate(lrs, trained, 1e-2, 100)
+    assert 2e-3 < lr < 5e-3 and "no clear drop" in why
+    fresh = [5 * w if r < 1e-3 else 2 * w if r < 0.2 else 9 for w, r in zip(wiggle, lrs)]
+    lr, why = _pick_rate(lrs, fresh, 1e-2, 100)
+    assert 2e-3 < lr <= 1e-2 and "learning starts" in why
+
+
+def test_fine_tuning_improves_a_trained_model(shapes):
+    m = fresh()
+    m.train(shapes.train, shapes.train, epochs=30, batchSize=8)
+    before = m.history[-1]["val_loss"]
+    h = m.fineTune(shapes.train, shapes.train, epochs=15, batchSize=8)
+    assert min(r["val_loss"] for r in h) < before - 0.05

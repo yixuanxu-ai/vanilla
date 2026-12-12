@@ -114,3 +114,11 @@ def test_divergence_leaves_no_broken_state():
         vanilla.zeros(0, 3)
     with pytest.raises(vanilla.ConfigError, match="without a graph"):
         (vanilla.ones(1) * 2).backward()
+
+
+def test_without_numpy(tmp_path):
+    text = """import sys
+sys.modules["numpy"] = None
+"""
+    for line, what in (("vanilla.zeros(2).numpy()", "x.numpy()"), ("from conftest import Small; vanilla.benchmark(Small(), compare='pytorch')", "compare=")):
+        assert script(tmp_path, text + line).startswith(f"error   {what} needs NumPy.")

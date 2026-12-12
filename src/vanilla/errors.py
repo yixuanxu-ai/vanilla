@@ -71,6 +71,15 @@ def _hook(kind, value, tb):
 sys.excepthook = _hook
 
 
+def numpy_for(what):
+    """The numpy module, or an error that says why it is needed."""
+    try:
+        import numpy
+    except ImportError:
+        raise ConfigError(f"{what} needs NumPy.", "vanilla itself does not, so it was not installed with it.", "pip install numpy") from None
+    return numpy
+
+
 def suggest(name, options):
     """The closest option to a misspelt `name`, or None."""
     low = {o.lower().replace("_", ""): o for o in options}

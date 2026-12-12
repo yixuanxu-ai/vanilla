@@ -4,7 +4,7 @@ import ctypes as C
 import os
 
 from . import _native as N
-from .errors import DataError, EngineError
+from .errors import DataError, EngineError, numpy_for
 from .tensor import Tensor
 
 SUFFIXES = (".png", ".jpg", ".jpeg")
@@ -30,8 +30,7 @@ class Image:
 
     def numpy(self):
         """A NumPy copy (needs numpy installed)."""
-        import numpy
-        return numpy.array(self)
+        return numpy_for("image.numpy()").array(self)
 
     def __repr__(self):
         return f"Image({self.width}x{self.height})"
@@ -80,7 +79,9 @@ def from_array(a):
     """An Image from an HxWx3 (or HxW, HxWx4) uint8 array."""
     if isinstance(a, Image):
         return a
-    import numpy
+    if not hasattr(a, "__array_interface__"):
+        raise DataError(f"cannot read a picture from {type(a).__name__}.", None, "pass a path, a folder, an HxWx3 uint8 array or a dataset.")
+    numpy = numpy_for("a picture array")
     a = numpy.asarray(a)
     if a.dtype != numpy.uint8 or a.ndim not in (2, 3) or (a.ndim == 3 and a.shape[2] not in (1, 3, 4)) or 0 in a.shape:
         raise DataError(f"a picture array must be HxWx3 uint8, got {a.shape} {a.dtype}.", None,

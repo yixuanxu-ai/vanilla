@@ -340,11 +340,27 @@ def _range_test(run, steps):
     w.t = 0
     if len(losses) < 5:
         return 1e-3, "the range test diverged at once"
-    low = min(range(len(losses)), key=losses.__getitem__)
-    start = losses[0]
-    begins = next((i for i in range(low + 1) if losses[i] < start - 0.1 * (start - losses[low])), low)
-    lr = min(3 * lrs[begins], lrs[low] / 10, 1e-2 if run.o["optimizer"] == "adamw" else 0.1)
-    return max(lr, 1e-5), f"range test 1e-05 -> 1 over {steps} steps: learning starts at {lrs[begins]:.2g}, lowest loss at {lrs[low]:.2g}"
+    return _pick_rate(lrs, losses, 1e-2 if run.o["optimizer"] == "adamw" else 0.1, steps)
+
+
+def _pick_rate(lrs, losses, most, steps):
+    """(learning rate, how it was found) from the smoothed losses of a range test."""
+    test = f"range test 1e-05 -> 1 over {steps} steps"
+    few = max(3, len(losses) // 10)
+    start, least = sum(losses[:few]) / few, min(losses)          # one batch alone is noise
+    low = max(i for i, v in enumerate(losses) if v <= least + 0.02 * max(start - least, 0))
+    if least > 0.9 * start:
+        # Already trained (or a very short test): nothing drops clearly, so the lowest loss is
+        # noise. Take a tenth of the rate at which the loss starts to climb for good.
+        climbs = len(lrs) - 1
+        while climbs > 0 and losses[climbs - 1] > 1.05 * start:
+            climbs -= 1
+        return min(max(lrs[climbs] / 10, 1e-4), most), f"{test}: no clear drop, the loss climbs from {lrs[climbs]:.2g}"
+    begins = low
+    while begins > 0 and losses[begins - 1] < start - 0.1 * (start - least):
+        begins -= 1                                              # below the start, and staying there
+    lr = min(3 * lrs[begins], lrs[low] / 10, most)
+    return max(lr, 1e-5), f"{test}: learning starts at {lrs[begins]:.2g}, lowest loss at {lrs[low]:.2g}"
 
 
 class Run:
