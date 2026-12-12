@@ -1,0 +1,13 @@
+/build/
+/dist/
+/runs/
+/results/
+/.venv/
+__pycache__/
+*.egg-info/
+*.so
+*.dylib
+*.dll
+*.part
+/native/target/
+.pytest_cache/

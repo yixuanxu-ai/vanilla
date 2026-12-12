@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pyvanilla"
+dynamic = ["version"]
+description = "Build, train, fine-tune, measure and run convolutional object detectors. No dependencies."
+readme = "README.md"
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE"]
+authors = [{ name = "Yixuan Xu" }]
+requires-python = ">=3.9"
+keywords = ["machine learning", "object detection", "deep learning", "onnx", "quantization"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Rust",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = []
+
+[project.optional-dependencies]
+test = ["pytest", "numpy", "onnx", "onnxruntime"]
+
+[project.urls]
+Homepage = "https://github.com/yixuanxu-ai/vanilla"
+Engine = "https://github.com/yixuanxu-ai/vanilla-core"
+"Beta index" = "https://yixuanxu-ai.github.io/vanilla/"
+
+[tool.setuptools.dynamic]
+version = { attr = "vanilla._version.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+vanilla = ["*.so", "*.dylib", "*.dll"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

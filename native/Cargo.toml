@@ -1,0 +1,21 @@
+[package]
+name = "vanilla-native"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "C ABI over vanilla-core for the vanilla Python package"
+license = "AGPL-3.0-or-later"
+
+[lib]
+name = "vanilla_native"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+vanilla-core = { git = "https://github.com/yixuanxu-ai/vanilla-core", rev = "2f2e3fefcda1930c8544d976d36e6d2e8aa0dda1" }
+# JPEG and PNG codecs, linked statically: nothing for the user to install.
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1

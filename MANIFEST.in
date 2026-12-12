@@ -1,0 +1,7 @@
+include LICENSE README.md
+include native/Cargo.toml native/Cargo.lock
+recursive-include native/src *.rs
+recursive-include tests *.py
+recursive-include examples *.py
+recursive-include docs *.md
+global-exclude *.so *.dylib *.dll
