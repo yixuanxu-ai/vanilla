@@ -8,7 +8,8 @@ from conftest import shake
 np = pytest.importorskip("numpy")
 torch = pytest.importorskip("torch")
 F = torch.nn.functional
-torch.backends.nnpack.set_flags(False)
+if hasattr(torch.backends, "nnpack"):
+    torch.backends.nnpack.set_flags(False)
 
 
 def wrap(layer, size=(13, 10), ch=8):

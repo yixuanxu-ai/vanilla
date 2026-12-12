@@ -175,7 +175,8 @@ def _compare(model, name, x, ours, seconds):
         except ImportError:
             return {"error": "PyTorch is not installed"}
         before = torch.get_num_threads()
-        torch.backends.nnpack.set_flags(False)          # old CPUs: it only logs that it cannot run
+        if hasattr(torch.backends, "nnpack"):
+            torch.backends.nnpack.set_flags(False)      # old CPUs: it only logs that it cannot run
         torch.set_num_threads(threads)
         f, t = _in_torch(model), torch.from_numpy(a)
         try:
