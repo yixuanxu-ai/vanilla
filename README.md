@@ -245,7 +245,16 @@ ev.map50, ev.map50_95, ev.precision_score, ev.recall, ev.fps
 ev.save("bench.json")
 ```
 
-<!--BENCH-->
+The pedestrian detector below (1.2 M parameters, 320x320), one picture at a time, float32, all on the same 2 threads of a laptop CPU
+without AVX2:
+
+| | ms per picture | largest difference from vanilla's outputs |
+|---|---|---|
+| vanilla | 18.4 ± 0.4 | |
+| PyTorch 2.15 | 26.6 ± 0.9 | 1.1e-05 |
+| onnxruntime | **14.2 ± 0.5** | 8.6e-06 |
+
+onnxruntime is faster on this machine. The comparison is one call, so measure yours.
 
 mAP is computed the COCO way, and tested against `pycocotools`.
 
@@ -290,7 +299,22 @@ Shapes are checked when the model is created, by running `forward()` once. `VANI
 [examples/pedestrians.py](https://github.com/yixuanxu-ai/vanilla/blob/main/examples/pedestrians.py) is a whole project in one file: a built-in dataset, a
 three-level detector, a baseline, training, a second benchmark, export and annotated predictions.
 
-<!--PED-->
+On that laptop CPU it trained for 120 epochs in 23 minutes:
+
+```
+lr      auto 0.0025 (range test 1e-05 -> 1 over 100 steps: learning starts at 0.00083, lowest loss at 0.14)
+train   119 images, val 34 | cpu (x86_64, avx, 2 threads) | batch 16 | adamw lr 0.0025 | 1,233,426 trainable params
+...
+best    epoch 101: val_loss=2.585, mAP50=0.9008, mAP50-95=0.4929 (the model has these weights)
+...
+images      17  (vn:pennfudan test)
+mAP50       0.849
+mAP50-95    0.528
+precision   0.872
+recall      0.791
+```
+
+17 test pictures is a small set: expect a few points of difference between runs with other seeds.
 
 ## What is not here yet
 
