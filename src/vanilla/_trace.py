@@ -1,7 +1,7 @@
 """Recording what forward() does.
 
 A model is run once on its declared input when it is created. The trace (which layer or
-operation read which values) is what is saved in a .vnl file, exported to ONNX and compiled to
+operation read which values) is what is saved in a .vn file, exported to ONNX and compiled to
 an inference plan, so none of those need your Python class.
 
 Nodes are plain dicts: {"op", "in": [refs], "out": id, ...attributes}. A ref is a value id

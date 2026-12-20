@@ -6,7 +6,7 @@ import struct
 
 from . import _plan
 from .errors import ConfigError
-from .vnl import write_atomic
+from .vnfile import write_atomic
 
 ACTS = {"ReLU": "Relu", "Sigmoid": "Sigmoid", "Tanh": "Tanh", "LeakyReLU": "LeakyRelu"}
 
@@ -147,7 +147,7 @@ def to_bytes(model):
             elif k == "Dropout":
                 node("Identity", [x], [out], name)
             else:
-                raise ConfigError(f"{b.label()} ({p}) cannot be exported to ONNX.", "opset 17 has no deformable convolution.", "use nn.Conv2D there, or keep the model as .vnl.")
+                raise ConfigError(f"{b.label()} ({p}) cannot be exported to ONNX.", "opset 17 has no deformable convolution.", "use nn.Conv2D there, or keep the model as .vn.")
     graph = (b"".join(_raw(1, n) for n in nodes) + _raw(2, "vanilla") + b"".join(_raw(5, t) for t in inits.values())
              + _raw(11, _value("images", ["batch", *model.input])) + b"".join(_raw(12, _value(names[o], ["batch", *sizes[o][1:]])) for o in g["outputs"]))
     h = model._head

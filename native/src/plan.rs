@@ -96,6 +96,28 @@ pub unsafe extern "C" fn vn_plan_run(p: *mut Model, x: H, outs: *mut H, n: usize
     .map_or(-1, |_| 0)
 }
 
+/// The optimized graph as engine `.vn` bytes; free them with `vn_image_free`.
+#[no_mangle]
+pub unsafe extern "C" fn vn_plan_bytes(spec: *const c_char, names: *const c_char, ws: *const H, n: usize, len: *mut usize) -> *mut u8 {
+    match guard(|| vn::to_bytes(&build(spec, names, ws, n)?).map_err(|e| e.to_string())) {
+        None => std::ptr::null_mut(),
+        Some(b) => {
+            *len = b.len();
+            Box::into_raw(b.into_boxed_slice()) as *mut u8
+        }
+    }
+}
+
+/// A `.vn` file read and compiled by the engine alone, as a C program using it would.
+#[no_mangle]
+pub unsafe extern "C" fn vn_engine_load(path: *const c_char) -> *mut Model {
+    guard(|| {
+        let g = vn::load(CStr::from_ptr(path).to_str().map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+        Model::new(&g)
+    })
+    .map_or(std::ptr::null_mut(), |m| Box::into_raw(Box::new(m)))
+}
+
 /// Write the optimized graph as an engine `.vn` file.
 #[no_mangle]
 pub unsafe extern "C" fn vn_plan_save(spec: *const c_char, names: *const c_char, ws: *const H, n: usize, path: *const c_char) -> i32 {

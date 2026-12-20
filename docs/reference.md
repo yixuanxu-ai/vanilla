@@ -48,7 +48,7 @@ and extra keys are fine. Anything else is an error with the file and line.
 |---|---|---|
 | `epochs` | the model's | |
 | `device` | `"auto"` | `"auto"` or `"cpu"` |
-| `checkpoints` | `None` | folder for `last.vnl`, `best.vnl`, `epoch_N.vnl` |
+| `checkpoints` | `None` | folder for `last.vn`, `best.vn`, `epoch_N.vn` |
 | `batch_size` | 16 | |
 | `learning_rate` | `"auto"` | range test, and halving when the validation loss stalls; or a number |
 | `optimizer` | `"adamw"` | or `"sgd"` (Nesterov momentum) |
@@ -59,7 +59,7 @@ and extra keys are fine. Anything else is an error with the file and line.
 | `augment` | `True` | `False`, or a dict over the defaults `flip` 0.5, `scale` 0.25, `translate` 0.1, `brightness` 0.2, `contrast` 0.2, `saturation` 0.3 |
 | `ema` | `True` | validate and save averaged weights |
 | `patience` | 30 | epochs without a better mAP or validation loss before stopping; `None`: never |
-| `save_every` | `"auto"` | a tenth of the run; `None`: no `epoch_N.vnl` |
+| `save_every` | `"auto"` | a tenth of the run; `None`: no `epoch_N.vn` |
 | `autosave` | 10 | minutes between saves inside an epoch; 0: never |
 | `on_epoch_end` | `None` | `fn(record)`; returning `False` stops |
 | `graph` | `False` | draw the loss curves |
@@ -67,7 +67,7 @@ and extra keys are fine. Anything else is an error with the file and line.
 | `mode` | `"auto"` | `"fast"`: all pictures in memory; `"chunk"`: part at a time |
 | `chunk_size` | `"auto"` | pictures per chunk, or a size like `"2GB"` |
 | `seed` | 0 | shuffling, augmentation and dropout |
-| `resume` | `True` | continue from the model's own state, or from an interrupted `last.vnl` of the same model in `checkpoints` |
+| `resume` | `True` | continue from the model's own state, or from an interrupted `last.vn` of the same model in `checkpoints` |
 
 Returns the history, one dict per epoch: `epoch`, `loss`, `box_loss`, `object_loss`, `class_loss`, `lr`, `seconds`,
 `imagesPerSecond`, and with validation `val_loss`, `val_mAP50`, `val_mAP50_95`, `val_precision`, `val_recall`.
@@ -115,16 +115,27 @@ picture. `output` writes `original/`, `annotated/` and `predictions.json`.
 
 ## Files
 
-`model.save(path, training=True)`, `vanilla.load(path)`, `vanilla.inspect_model(path)` (or `inspectModel`).
+`model.save(path, training=True, engine="auto")`, `vanilla.load(path)`, `vanilla.inspect_model(path)` (or `inspectModel`).
 
-A `.vnl` file is `VNL1`, the header's length and CRC-32, a JSON header (layers, flow, class names, tensor table), and the
-tensors, each with its own CRC-32. Saving replaces a file in one step.
+A `.vn` file is [vanilla-core's format](https://github.com/yixuanxu-ai/vanilla-core/blob/main/src/graph/vn.rs): a checksummed header and
+64-byte-aligned chunks, each with its own CRC-32. vanilla writes:
 
-`model.onnx("out.onnx")` exports the model, `model.onnx("in.vnl", "out.onnx")` a saved one: opset 17, input
+| Chunk | |
+|---|---|
+| `META` | name, version, input, classes, strides and weight format, as text |
+| `VALS` `WTAB` `IOMP` `PROG` `DATA` | the engine's optimized program (BatchNorm folded, float32 weights), so vanilla-core runs the file on its own |
+| `vmdl` | vanilla's model: layers, flow, exact weights (in the model's format), class names and, in checkpoints, the training state. Lower-case tags are optional, so the engine skips it |
+
+`engine="auto"` includes the program unless the model is quantized (in float32 it would be most of the file), the file is a
+checkpoint, or a layer has no engine kernel (`DeformableConv2D`). `engine=True` insists, `engine=False` leaves it out.
+Saving replaces a file in one step. Files from vanilla 0.1 (`.vnl`, which were the `vmdl` part alone) still load, and an
+interrupted 0.1 run continues from its `last.vnl`.
+
+`model.onnx("out.onnx")` exports the model, `model.onnx("in.vn", "out.onnx")` a saved one: opset 17, input
 `images` (any batch size, values 0..1), outputs `level0`, `level1`, ... The decoding in [layers.md](layers.md#the-head) is not part of the file;
 class names and strides are in its metadata.
 
-`model.export_engine("out.vn")` writes the optimized graph for [vanilla-core](https://github.com/yixuanxu-ai/vanilla-core).
+`model.export_engine("out.vn")` writes the engine's program alone: smaller, but vanilla cannot train it again.
 
 ## Errors
 

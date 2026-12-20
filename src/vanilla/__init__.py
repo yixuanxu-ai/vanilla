@@ -8,7 +8,7 @@ from .errors import ConfigError, DataError, EngineError, FormatError, ShapeError
 from .nn import Model
 from .tensor import Tensor, enable_grad, manual_seed, no_grad, ones, randn, tensor, zeros
 from .train import resume_training as train
-from .vnl import inspect_model, load, quantize
+from .vnfile import inspect_model, load, quantize
 
 inspectModel = inspect_model
 

@@ -192,9 +192,35 @@ class Plan:
             N.lib.vn_plan_free(self._h)
 
 
+def unsupported(model):
+    """Why the engine cannot run the model, or None."""
+    try:
+        _spec(model)
+    except _Unsupported as e:
+        return f"{e} has no engine kernel yet."
+    return None
+
+
+def engine_bytes(model):
+    """The engine's optimized program as .vn bytes, or None when a layer has no engine kernel."""
+    import ctypes as C
+    try:
+        spec, weights = _spec(model)
+    except _Unsupported:
+        return None
+    n = N.Z()
+    p = N.lib.vn_plan_bytes(*_args(spec, weights), C.byref(n))
+    if not p:
+        raise EngineError("the engine could not write the model.", N.last_error(), "save it with engine=False, and please report this")
+    try:
+        return C.string_at(p, n.value)
+    finally:
+        N.lib.vn_image_free(p, n.value)
+
+
 def save(model, path):
     try:
         spec, weights = _spec(model)
     except _Unsupported as e:
-        raise EngineError(f"{e} has no engine kernel yet, so the model cannot be written as .vn.", None, "save it as .vnl") from None
+        raise EngineError(f"{e} has no engine kernel yet, so the engine cannot run this model on its own.", None, "save it with model.save(): vanilla runs it") from None
     N.check(N.lib.vn_plan_save(*_args(spec, weights), os.fsencode(path)))

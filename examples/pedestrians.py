@@ -57,12 +57,12 @@ history = model.train(data.train, validation=data.val, epochs=EPOCHS, device=DEV
 after = vanilla.benchmark(model, dataset=data.test, device=DEVICE)
 print(f"mAP50  {before.map50:.3f} -> {after.map50:.3f}")
 
-# 6. Ship it: one .vnl for vanilla, one .onnx for everything else.
-model.save(f"{OUT}/model.vnl", training=False)
-model.onnx(f"{OUT}/model.vnl", f"{OUT}/model.onnx")
+# 6. Ship it: one .vn for vanilla and vanilla-core, one .onnx for everything else.
+model.save(f"{OUT}/model.vn", training=False)
+model.onnx(f"{OUT}/model.vn", f"{OUT}/model.onnx")
 
 # 7. Use it.
-detector = vanilla.load(f"{OUT}/model.vnl")
+detector = vanilla.load(f"{OUT}/model.vn")
 run = detector.infer(data, output=f"{OUT}/results", limit=4)  # 4 random test photos, annotated
 for r in run:
     print(r.source, len(r.boxes), "people", [round(float(s), 2) for s in r.scores])

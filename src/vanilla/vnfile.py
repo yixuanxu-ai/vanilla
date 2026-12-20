@@ -1,9 +1,22 @@
-"""The .vnl file: one self-describing, checksummed file per model.
+"""The .vn file: vanilla-core's own model format, with vanilla's model inside.
 
-    "VNL1"  u32 header length  u32 header CRC-32  header (JSON)  padding  tensor data
+A .vn file is the engine's container (see vanilla-core, src/graph/vn.rs):
 
-The header holds the model's metadata, its layers, the traced flow, a table of tensors (each
-with its own CRC-32) and, in checkpoints, the training state.
+    header  "VANILLA\x1a" | u16 1 | u16 0 | u32 chunks | u64 file length | u32 0 | u32 CRC-32
+    chunk   tag[4] | u32 0 | u64 length | u32 CRC-32 | u32 0 | payload (64-byte aligned)
+
+vanilla writes these chunks:
+
+    META                        name, version, classes, strides... as text, for anyone
+    VALS WTAB IOMP PROG DATA    the optimized program, so that the engine runs the file as it is
+    vmdl                        vanilla's model; lower-case, so the engine skips it
+
+`vmdl` is "VNL1" | u32 header length | u32 header CRC-32 | header (JSON) | padding | tensors.
+Its header holds the layers, the traced flow, a table of tensors (each with its own CRC-32)
+and, in checkpoints, the training state. Files from vanilla 0.1 (.vnl) are this payload alone.
+
+The program is left out of checkpoints and quantized models (where it would be most of the file:
+the engine keeps its weights in float32), and of models with a layer the engine has no kernel for.
 """
 
 import json
@@ -18,6 +31,8 @@ from .errors import ConfigError, FormatError
 from .tensor import grad_mode
 
 MAGIC = b"VNL1"
+ENGINE = b"VANILLA\x1a"
+PROGRAM = (b"VALS", b"WTAB", b"IOMP", b"PROG", b"DATA")
 FORMATS = {"int8": "int8", "q8": "int8", "int4": "int4", "q4": "int4", "fp16": "fp16", "half": "fp16", "bf16": "bf16"}
 LEVELS = {"int8": 127, "int4": 7, "fp16": -1, "bf16": -2}
 
@@ -131,6 +146,76 @@ def to_bytes(model, training=None):
     return b"".join([MAGIC, struct.pack("<II", len(h), zlib.crc32(h)), h, bytes(-start % 64), *blobs])
 
 
+def _start(end):
+    """Where a chunk header goes so that its payload is 64-byte aligned."""
+    return -(-(end + 24) // 64) * 64 - 24
+
+
+def container(chunks):
+    out = bytearray(32)
+    for tag, payload in chunks:
+        out += bytes(_start(len(out)) - len(out))
+        out += tag + bytes(4) + struct.pack("<QII", len(payload), zlib.crc32(payload), 0) + payload
+    out[:28] = ENGINE + struct.pack("<HHIQI", 1, 0, len(chunks), len(out), 0)
+    out[28:32] = struct.pack("<I", zlib.crc32(out[:28]))
+    return bytes(out)
+
+
+def chunks(data, name):
+    """{tag: payload} of an engine container, every checksum checked."""
+    if len(data) < 32 or zlib.crc32(data[:28]) != struct.unpack("<I", data[28:32])[0]:
+        raise FormatError(f"{name} is damaged.", "its header does not match its checksum.", "copy or download it again, or use an earlier checkpoint.")
+    major, _, n, total = struct.unpack("<HHIQ", data[8:24])
+    if major != 1:
+        raise FormatError(f"{name} is a .vn file of format {major}, this vanilla reads format 1.", None, "update vanilla: pip install -U pyvanilla")
+    if total != len(data):
+        raise FormatError(f"{name} is damaged.", f"it is {len(data)} bytes, its header says {total}: it was cut short or added to.", "copy or download it again.")
+    out, at = {}, 32
+    for _ in range(n):
+        at = _start(at)
+        if at + 24 > len(data):
+            raise FormatError(f"{name} is damaged.", "it ends inside a chunk.", "copy or download it again.")
+        tag = data[at:at + 4]
+        size, crc = struct.unpack("<QI", data[at + 8:at + 20])
+        payload = data[at + 24:at + 24 + size]
+        if len(payload) != size or zlib.crc32(payload) != crc:
+            raise FormatError(f"{name} is damaged.", f"its {tag.decode('latin-1')} chunk does not match its checksum.", "copy or download it again, or use an earlier checkpoint.")
+        out[tag] = payload
+        at += 24 + size
+    if at != len(data):
+        raise FormatError(f"{name} is damaged.", "it has bytes after its last chunk.", "copy or download it again.")
+    return out
+
+
+def _meta(model):
+    """The META chunk: plain text about the model, for programs that use the engine alone."""
+    h = model._head
+    pairs = {"name": model.name, "version": model.version, "task": model.task, "input": "x".join(map(str, model.input)),
+             "classes": "\n".join(model.class_names or []), "strides": ",".join(f"{s:g}" for s in h.strides) if h else "",
+             "outputs": "per level: x, y, w, h, objectness, one score per class (see docs/layers.md)", "quantization": model.quantization or "fp32"}
+    from . import __version__
+    pairs["written by"] = f"pyvanilla {__version__}"
+    out = struct.pack("<I", len(pairs))
+    for k, v in pairs.items():
+        for t in (k.encode(), v.encode()[:65535]):
+            out += struct.pack("<H", len(t)) + t
+    return out
+
+
+def file_bytes(model, training=None, engine="auto"):
+    """A complete .vn file. engine: include the program ("auto": unless quantized or training)."""
+    from . import _plan
+    parts = [(b"META", _meta(model))]
+    if engine is True or (engine == "auto" and not model.quantization and not training):
+        program = _plan.engine_bytes(model)
+        if program is None and engine is True:
+            raise ConfigError(f"{model.name} cannot be run by the engine alone.", _plan.unsupported(model), "save it with engine=False (vanilla still runs it).")
+        if program is not None:
+            got = chunks(program, "the engine's program")
+            parts += [(t, got[t]) for t in PROGRAM]
+    return container(parts + [(b"vmdl", to_bytes(model, training))])
+
+
 def write_atomic(path, data):
     """The file is either the old one or the complete new one, never half of it."""
     path = os.fspath(path)
@@ -153,15 +238,32 @@ def write_atomic(path, data):
         raise
 
 
-def save(model, path, training=None):
-    if not str(path).endswith(".vnl"):
-        raise ConfigError(f"cannot save to {str(path)!r}.", "model files end in .vnl.", f"model.save({str(path) + '.vnl'!r})")
-    write_atomic(path, to_bytes(model, training))
+def check_path(path):
+    p = str(path)
+    if not p.endswith(".vn"):
+        fix = p[:-1] if p.endswith(".vnl") else p + ".vn"
+        raise ConfigError(f"cannot save to {p!r}.", "model files end in .vn.", f"model.save({fix!r})")
+
+
+def save(model, path, training=None, engine="auto"):
+    check_path(path)
+    write_atomic(path, file_bytes(model, training, engine))
+
+
+def _payload(data, name):
+    """vanilla's part of a file: the vmdl chunk of a .vn, or a whole .vnl from vanilla 0.1."""
+    if data[:8] == ENGINE:
+        c = chunks(data, name)
+        if b"vmdl" not in c:
+            raise FormatError(f"{name} is an engine graph without a vanilla model in it.", "it was written by vanilla-core itself (or model.export_engine), so it has no layers to train.",
+                              "load the model's own file, written by model.save().")
+        return c[b"vmdl"]
+    return data
 
 
 def _header(data, name):
     if data[:4] != MAGIC or len(data) < 12:
-        raise FormatError(f"{name} is not a .vnl model.", None, "pass a file written by model.save().")
+        raise FormatError(f"{name} is not a vanilla model.", None, "pass a .vn file written by model.save().")
     n, crc = struct.unpack("<II", data[4:12])
     h = data[12:12 + n]
     if len(h) != n or zlib.crc32(h) != crc:
@@ -172,6 +274,7 @@ def _header(data, name):
 
 def from_bytes(data, name):
     from .model import LoadedModel
+    data = _payload(data, name)
     header, base = _header(data, name)
     model = LoadedModel(header)
     state, train = dict(model._state()), {}
@@ -221,13 +324,16 @@ def load(path):
 
 
 def inspect_model(path):
-    """Metadata, size and training state of a .vnl file, without loading its weights."""
+    """Metadata, size and training state of a .vn file, without loading its weights."""
     data = _read(path)
+    size = len(data)
+    c = chunks(data, os.fspath(path)) if data[:8] == ENGINE else {}
+    data = _payload(data, os.fspath(path))
     h, _ = _header(data, os.fspath(path))
     t = h["training"]
     n = sum(_size(s) for p, s in h["params"] if not p.endswith(("running_mean", "running_var")))
-    return {**{k: v for k, v in h["meta"].items() if k != "history"}, "parameters": n, "bytes": len(data), "vanilla": h["vanilla"],
-            "epochs_trained": len(h["meta"]["history"]), "training": {k: t[k] for k in ("epoch", "batch", "step", "epochs", "finished")} if t else None}
+    return {**{k: v for k, v in h["meta"].items() if k != "history"}, "parameters": n, "bytes": size, "vanilla": h["vanilla"],
+            "epochs_trained": len(h["meta"]["history"]), "engine": b"PROG" in c, "training": {k: t[k] for k in ("epoch", "batch", "step", "epochs", "finished")} if t else None}
 
 
 def _size(shape):

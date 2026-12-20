@@ -39,13 +39,13 @@ _SIGNATURES = {
     "vn_image_encode": (H, [H, Z, Z, I, PZ]), "vn_letterbox": (I, [H, Z, Z, H, Z, Z, PF]),
     "vn_batch": (I, [PH, Z, Z, Z, PF, H]),
     "vn_plan_new": (H, [S, S, PH, Z]), "vn_plan_free": (None, [H]), "vn_plan_run": (I, [H, H, PH, Z]),
-    "vn_plan_save": (I, [S, S, PH, Z, S]),
+    "vn_plan_save": (I, [S, S, PH, Z, S]), "vn_plan_bytes": (H, [S, S, PH, Z, PZ]), "vn_engine_load": (H, [S]),
 }
 for _n, (_r, _a) in _SIGNATURES.items():
     _f = getattr(lib, _n)
     _f.restype, _f.argtypes = _r, _a
 
-if lib.vn_abi() != 1:
+if lib.vn_abi() != 2:
     raise EngineError("the engine library does not match this version of vanilla.", None, "pip install --force-reinstall pyvanilla")
 
 _t = os.environ.get("VANILLA_THREADS", "0")

@@ -8,7 +8,7 @@ import tempfile
 import time
 
 from . import _native as N
-from . import _plan, _ui, device as devices, vnl
+from . import _plan, _ui, device as devices, vnfile as vnl
 from .data import Dataset, Split
 from .errors import ConfigError, numpy_for, options
 from .tensor import manual_seed, randn
@@ -214,7 +214,7 @@ def benchmark(model, dataset=None, device="auto", compare=(), batch_size=8, seco
     """Size, FLOPs, latency and throughput; with a dataset also mAP, precision and recall."""
     devices.resolve(device)
     if not hasattr(model, "_outputs"):
-        raise ConfigError(f"benchmark takes a model, got {type(model).__name__}.", None, "vanilla.benchmark(vanilla.load('model.vnl'))")
+        raise ConfigError(f"benchmark takes a model, got {type(model).__name__}.", None, "vanilla.benchmark(vanilla.load('model.vn'))")
     compare = [compare] if isinstance(compare, str) else list(compare)
     if compare:
         numpy_for("compare=")
@@ -229,7 +229,7 @@ def benchmark(model, dataset=None, device="auto", compare=(), batch_size=8, seco
     ms, std = _time(lambda: model._outputs(x1), seconds)
     many, _ = _time(lambda: model._outputs(xn), seconds, 3)
     r = Report(model=model.name, device=devices.describe(), input=list(model.input), format=model.quantization or "fp32", parameters=model.num_parameters,
-               bytes=len(vnl.to_bytes(model)), flops=_plan.flops(model), latency_ms=ms, latency_std=std, fps=1000 / ms,
+               bytes=len(vnl.file_bytes(model)), flops=_plan.flops(model), latency_ms=ms, latency_std=std, fps=1000 / ms,
                throughput=batch_size * 1000 / many, batch_size=batch_size, **q)
     r.compare = {c: _compare(model, c, x1, ours, seconds) for c in compare}
     if verbose:

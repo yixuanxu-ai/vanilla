@@ -48,11 +48,11 @@ def test_resume_is_identical(shapes, tmp_path, opt, augment):
             signal.raise_signal(signal.SIGINT)
     part.train(shapes.train, shapes.val, 4, checkpoints=tmp_path / "b", on_epoch_end=stop, **kw)
     assert len(part.history) == 2 and seen == [1, 2]
-    rest = vanilla.load(tmp_path / "b" / "last.vnl")
+    rest = vanilla.load(tmp_path / "b" / "last.vn")
     rest.train(shapes.train, shapes.val, 4, checkpoints=tmp_path / "b", **kw)
     assert len(rest.history) == 4
     assert weights(whole) == weights(rest)
-    a, b = (vanilla.load(tmp_path / d / "last.vnl") for d in "ab")
+    a, b = (vanilla.load(tmp_path / d / "last.vn") for d in "ab")
     assert weights(a) == weights(b)
     assert [r["loss"] for r in whole.history] == [r["loss"] for r in rest.history]
 
@@ -71,7 +71,7 @@ def test_resume_in_the_middle_of_an_epoch(shapes, tmp_path, monkeypatch):
     monkeypatch.setattr(train.Run, "step", step)
     fresh().train(shapes.train, shapes.val, 3, checkpoints=tmp_path, **KW)
     monkeypatch.undo()
-    assert vanilla.inspectModel(tmp_path / "last.vnl")["training"]["batch"] == 2
+    assert vanilla.inspectModel(tmp_path / "last.vn")["training"]["batch"] == 2
     again = fresh(99)                     # what running the script again does
     again.train(shapes.train, shapes.val, 3, checkpoints=tmp_path, **KW)
     assert weights(whole) == weights(again)
@@ -89,7 +89,7 @@ def test_modes_give_identical_runs(shapes):
 def test_vanilla_train_continues_with_saved_settings(shapes, tmp_path):
     m = fresh()
     m.train(shapes.train, shapes.val, 2, checkpoints=tmp_path, **KW)
-    n = vanilla.train(tmp_path / "last.vnl", shapes, "cpu", epochs=3)
+    n = vanilla.train(tmp_path / "last.vn", shapes, "cpu", epochs=3)
     assert len(n.history) == 3 and n._resume["state"]["settings"]["batch_size"] == 8
 
 
@@ -131,14 +131,14 @@ def test_quantization(shapes, tmp_path, fmt, bits):
         for row in w.tolist():
             flat = [abs(v) for a in row for b in a for v in b]
             assert len({round(v / max(flat), 5) for v in flat}) <= 2 ** (bits - 1)
-    m.save(tmp_path / "q.vnl", training=False)
-    again = vanilla.load(tmp_path / "q.vnl")
+    m.save(tmp_path / "q.vn", training=False)
+    again = vanilla.load(tmp_path / "q.vn")
     assert again.quantization == m.quantization
     x = vanilla.randn(1, 3, 64, 64)
     assert again.predict(x)[0].tolist() == m.predict(x)[0].tolist()
     assert vanilla.evaluate(again, shapes.val).map50 == pytest.approx(vanilla.evaluate(m, shapes.val).map50, abs=1e-9)
     # resuming continues in the format, from the full-precision weights
-    r = vanilla.train(tmp_path / "last.vnl", shapes, epochs=3)
+    r = vanilla.train(tmp_path / "last.vn", shapes, epochs=3)
     assert r.quantization == m.quantization and len(r.history) == 3
     # rounding after training gives the same file size
     raw = vanilla.quantize(fresh(), fmt)

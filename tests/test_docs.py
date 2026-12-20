@@ -42,3 +42,9 @@ def test_readme_models():
             exec("import vanilla\nimport vanilla.nn as nn\n" + code, scope)
             if "Detector" in scope:
                 scope.pop("Detector")()
+
+
+def test_readme_starts_with_the_banner():
+    assert read("README.md").startswith('<p align="center">\n  <img src="https://raw.githubusercontent.com/yixuanxu-ai/vanilla/main/assets/vanilla-banner.png"')
+    assert os.path.exists(os.path.join(ROOT, "assets", "vanilla-banner.png"))
+    assert ".vnl" not in read("examples", "pedestrians.py")

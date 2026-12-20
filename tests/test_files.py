@@ -42,46 +42,46 @@ class Fancy(nn.Model):
 @pytest.mark.parametrize("deform", [False, True])
 def test_save_load_without_the_class(tmp_path, deform):
     m = shake(Fancy(deform))
-    m.save(tmp_path / "m.vnl", training=False)
-    n = vanilla.load(tmp_path / "m.vnl")
+    m.save(tmp_path / "m.vn", training=False)
+    n = vanilla.load(tmp_path / "m.vn")
     x = vanilla.randn(2, 3, 64, 96)
     for a, b, c, d in zip(m(x), n(x), m.predict(x), n.predict(x)):
         assert a.tolist() == b.tolist() and c.tolist() == d.tolist()
         assert max(abs(p - q) for p, q in zip(a._buffer(), c._buffer())) < 1e-3
     assert (n.name, n.version, n.input, n.num_parameters) == (m.name, m.version, m.input, m.num_parameters)
-    n.save(tmp_path / "again.vnl", training=False)
-    assert (tmp_path / "again.vnl").read_bytes() == (tmp_path / "m.vnl").read_bytes()
-    info = vanilla.inspectModel(tmp_path / "m.vnl")
+    n.save(tmp_path / "again.vn", training=False)
+    assert (tmp_path / "again.vn").read_bytes() == (tmp_path / "m.vn").read_bytes()
+    info = vanilla.inspectModel(tmp_path / "m.vn")
     assert info["parameters"] == m.num_parameters and info["training"] is None
     n.summary()
 
 
 def test_damage_is_found(tmp_path):
-    Small().save(tmp_path / "m.vnl")
-    raw = bytearray((tmp_path / "m.vnl").read_bytes())
+    Small().save(tmp_path / "m.vn")
+    raw = bytearray((tmp_path / "m.vn").read_bytes())
     r = random.Random(0)
     caught = 0
     for _ in range(60):
         bad = bytearray(raw)
         i = r.randrange(len(bad))
         bad[i] ^= 1 << r.randrange(8)
-        (tmp_path / "b.vnl").write_bytes(bad)
+        (tmp_path / "b.vn").write_bytes(bad)
         try:
-            vanilla.load(tmp_path / "b.vnl")
+            vanilla.load(tmp_path / "b.vn")
         except vanilla.FormatError:
             caught += 1
-    assert caught >= 58                  # the rest hit padding bytes
+    assert caught >= 56                  # the rest hit the zero filler between chunks
     for n in (0, 3, 11, 200, len(raw) // 2, len(raw) - 1):
-        (tmp_path / "b.vnl").write_bytes(raw[:n])
+        (tmp_path / "b.vn").write_bytes(raw[:n])
         with pytest.raises(vanilla.FormatError):
-            vanilla.load(tmp_path / "b.vnl")
+            vanilla.load(tmp_path / "b.vn")
 
 
 def test_onnx(tmp_path):
     np, ort, onnx = pytest.importorskip("numpy"), pytest.importorskip("onnxruntime"), pytest.importorskip("onnx")
     m = shake(Fancy())
-    m.save(tmp_path / "m.vnl", training=False)
-    m.onnx(tmp_path / "m.vnl", tmp_path / "m.onnx")
+    m.save(tmp_path / "m.vn", training=False)
+    m.onnx(tmp_path / "m.vn", tmp_path / "m.onnx")
     onnx.checker.check_model(str(tmp_path / "m.onnx"), full_check=True)
     s = ort.InferenceSession(str(tmp_path / "m.onnx"), providers=["CPUExecutionProvider"])
     for batch in (1, 3):
@@ -98,6 +98,80 @@ def test_compare_runtimes():
     pytest.importorskip("onnxruntime")
     r = vanilla.benchmark(shake(Fancy()), compare=["pytorch", "onnxruntime"], seconds=0.1)
     assert r.compare["pytorch"]["max_difference"] < 1e-3 and r.compare["onnxruntime"]["max_difference"] < 1e-3
+
+
+def engine_run(path, x):
+    """Outputs of a .vn file run by vanilla-core alone, without vanilla's part of the file."""
+    import ctypes as C
+    from vanilla import _native as N, _plan
+    h = N.lib.vn_engine_load(os.fspath(path).encode())
+    if not h:
+        raise vanilla.EngineError(N.last_error())
+    plan = _plan.Plan(h, 1)
+    return plan.run(x)
+
+
+def test_the_engine_runs_a_saved_file(tmp_path):
+    m = shake(Small())
+    m.class_names = ["a", "b", "c"]
+    m.save(tmp_path / "m.vn", training=False)
+    raw = (tmp_path / "m.vn").read_bytes()
+    assert raw[:8] == b"VANILLA\x1a" and vanilla.inspectModel(tmp_path / "m.vn")["engine"]
+    m.head._set_classes(3)
+    x = vanilla.randn(2, 3, 64, 64)
+    m = vanilla.load(tmp_path / "m.vn")
+    for a, b in zip(engine_run(tmp_path / "m.vn", x), m.predict(x)):
+        assert a.shape == b.shape
+        assert max(abs(p - q) for p, q in zip(a._buffer(), b._buffer())) < 1e-5
+    from vanilla.vnfile import chunks
+    meta = chunks(raw, "m")[b"META"]
+    assert b"classes" in meta and b"a\nb\nc" in meta and b"strides" in meta
+
+
+def test_what_goes_into_a_file(tmp_path, shapes):
+    m = shake(Small())
+    m.save(tmp_path / "plain.vn", training=False)
+    m.save(tmp_path / "small.vn", training=False, engine=False)
+    assert not vanilla.inspectModel(tmp_path / "small.vn")["engine"]
+    assert os.path.getsize(tmp_path / "small.vn") < os.path.getsize(tmp_path / "plain.vn")
+    q = vanilla.quantize(m, "int8")
+    q.save(tmp_path / "q.vn", training=False)
+    assert not vanilla.inspectModel(tmp_path / "q.vn")["engine"]      # it would be most of the file
+    q.save(tmp_path / "qe.vn", training=False, engine=True)
+    x = vanilla.randn(1, 3, 64, 64)
+    for a, b in zip(engine_run(tmp_path / "qe.vn", x), q.predict(x)):
+        assert max(abs(p - r) for p, r in zip(a._buffer(), b._buffer())) < 1e-5
+    d = shake(Fancy(True))
+    d.save(tmp_path / "d.vn")
+    assert not vanilla.inspectModel(tmp_path / "d.vn")["engine"]
+    with pytest.raises(vanilla.ConfigError, match="DeformableConv2D has no engine kernel"):
+        d.save(tmp_path / "d.vn", engine=True)
+    m.export_engine(tmp_path / "only.vn")
+    with pytest.raises(vanilla.FormatError, match="engine graph without a vanilla model"):
+        vanilla.load(tmp_path / "only.vn")
+    for bad in ("m.vnl", "m.onnx", "m"):
+        with pytest.raises(vanilla.ConfigError, match="end in .vn"):
+            m.save(tmp_path / bad)
+
+
+def test_files_from_vanilla_0_1_still_load(tmp_path, shapes):
+    from vanilla import vnfile
+    m = shake(Small())
+    m.train(shapes.train, epochs=1, batchSize=8, augment=False, checkpoints=tmp_path / "run")
+    (tmp_path / "old.vnl").write_bytes(vnfile.to_bytes(m))
+    n = vanilla.load(tmp_path / "old.vnl")
+    x = vanilla.randn(1, 3, 64, 64)
+    assert n.predict(x)[0].tolist() == m.predict(x)[0].tolist()
+    # an interrupted 0.1 run continues from its last.vnl
+    old = vanilla.load(tmp_path / "run" / "last.vn")
+    old._resume["state"]["finished"] = False
+    old._resume["state"]["epochs"] = 2
+    (tmp_path / "run" / "last.vnl").write_bytes(vnfile.to_bytes(old, old._resume))
+    os.unlink(tmp_path / "run" / "last.vn")
+    vanilla.manual_seed(1)
+    again = shake(Small())
+    again.train(shapes.train, epochs=2, batchSize=8, augment=False, checkpoints=tmp_path / "run")
+    assert len(again.history) == 2 and os.path.exists(tmp_path / "run" / "last.vn")
 
 
 # -- data -------------------------------------------------------------------

@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="https://raw.githubusercontent.com/yixuanxu-ai/vanilla/main/assets/vanilla-banner.png" alt="vanilla" width="420">
+</p>
+
 # vanilla
 
 **Vanilla** is a machine learning framework: build, train, fine-tune, measure and run convolutional object detectors,
@@ -33,7 +37,7 @@ Every option of every function is in [docs/reference.md](https://github.com/yixu
 | Training that survives | Ctrl+C, `kill` or a crash: run the script again and it continues at the same step, bit for bit. |
 | Simple datasets | a folder of images and a folder of matching YAML files. |
 | Errors you can act on | what went wrong, why, the fix, and the line of *your* code. |
-| To ship the result | one `.vnl` file, or ONNX for any other runtime. |
+| To ship the result | one `.vn` file, which vanilla-core also runs on its own, or ONNX for any other runtime. |
 
 ## Install
 
@@ -204,11 +208,11 @@ model.train(data.train, validation=data.val, epochs=50,
             graph=True)                      # draw the loss curves in the terminal
 ```
 
-`last.vnl` is written every epoch and every ten minutes, `best.vnl` when validation improves. Each is a complete model and its
+`last.vn` is written every epoch and every ten minutes, `best.vn` when validation improves. Each is a complete model and its
 training state, and saving never leaves a half-written file. After an interruption run the script again, or:
 
 ```python
-vanilla.train("runs/main/last.vnl", data)
+vanilla.train("runs/main/last.vn", data)
 ```
 
 The result is bit-identical to a run that never stopped, on the same machine (tested, with and without augmentation).
@@ -229,7 +233,7 @@ The pedestrian detector from the [full example](#full-example-a-pedestrian-detec
 
 | Weights | File | val mAP50 (34 pictures) | test mAP50 (17 pictures) |
 |---|---|---|---|
-| float32 | 5.02 MB | 0.901 | 0.849 |
+| float32 | 5.02 MB (9.95 MB with the engine's program, the default) | 0.901 | 0.849 |
 | fp16 | 2.57 MB | 0.901 | 0.849 |
 | bf16 | 2.57 MB | 0.901 | 0.846 |
 | int8 | 1.34 MB | 0.901 | 0.838 |
@@ -243,7 +247,7 @@ Quantized weights make the **file** smaller. The model still computes in float32
 ## Fine-tuning
 
 ```python
-base = vanilla.load("runs/main/best.vnl")
+base = vanilla.load("runs/main/best.vn")
 base.fineTune(mine.train, validation=mine.val, epochs=30, freeze=["backbone"])
 ```
 
@@ -274,7 +278,7 @@ mAP is computed the COCO way, and tested against `pycocotools`.
 ## Inference
 
 ```python
-detector = vanilla.load("model.vnl")
+detector = vanilla.load("model.vn")
 run = detector.infer("photo.jpg")
 run = detector.infer("photos/", output="results")       # original/, annotated/, predictions.json
 run = detector.infer(array)                             # HxWx3 uint8
@@ -288,13 +292,18 @@ run.speed                                               # ms per picture
 ## Saving, loading, ONNX
 
 ```python
-model.save("model.vnl", training=False)                 # without the training state: smaller
-model = vanilla.load("model.vnl")
-vanilla.inspectModel("model.vnl")
-model.onnx("model.vnl", "model.onnx")                   # opset 17, any batch size
+model.save("model.vn", training=False)                 # without the training state: smaller
+model = vanilla.load("model.vn")
+vanilla.inspectModel("model.vn")
+model.onnx("model.vn", "model.onnx")                   # opset 17, any batch size
 ```
 
-Every tensor in a `.vnl` has a checksum. The ONNX export needs no `onnx` package; `DeformableConv2D` cannot be exported.
+A `.vn` file is vanilla-core's own format. A float32 model saved with `training=False` also holds the engine's optimized program,
+so a program that uses vanilla-core alone can run the file as it is. vanilla's layers, flow and training state are in a section
+the engine skips. Quantized models leave the program out (it would be most of the file), and so do checkpoints; `engine=True` or
+`engine=False` decides. Every part of the file has a checksum. Files from vanilla 0.1 (`.vnl`) still load.
+
+The ONNX export needs no `onnx` package; `DeformableConv2D` cannot be exported.
 
 ## Errors that tell you the fix
 

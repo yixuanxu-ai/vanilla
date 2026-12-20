@@ -14,7 +14,7 @@ import threading
 import time
 
 from . import _native as N
-from . import _ui, device as devices, images, metrics, vnl
+from . import _ui, device as devices, images, metrics, vnfile as vnl
 from .data import Dataset, Split
 from .errors import ConfigError, DataError, EngineError, VanillaError, options, suggest
 from .tensor import Tensor, full, grad_mode
@@ -481,7 +481,7 @@ def run(model, train, validation, epochs, device, checkpoints, batch_size, learn
     train._items                                              # fetches a built-in dataset now
     saved = None if fine_tuning or not resume else model._resume
     changed = model.class_names != train.classes
-    last = os.path.join(os.fspath(checkpoints), "last.vnl") if checkpoints else None
+    last = _last(checkpoints)
     if changed:
         saved = None
     model._see_classes(train.classes)
@@ -549,9 +549,9 @@ def run(model, train, validation, epochs, device, checkpoints, batch_size, learn
             if not qat:
                 snap["tensors"] = {k: t for k, t in snap["tensors"].items() if not k.startswith("ema/")}
             with w.averaged():
-                blob = vnl.to_bytes(model, snap)
+                blob = vnl.file_bytes(model, snap, engine=False)
             for n in name if isinstance(name, list) else [name]:
-                vnl.write_atomic(os.path.join(checkpoints, n + ".vnl"), blob)
+                vnl.write_atomic(os.path.join(checkpoints, n + ".vn"), blob)
 
     interrupted = False
     try:
@@ -683,6 +683,14 @@ def run(model, train, validation, epochs, device, checkpoints, batch_size, learn
     return model.history
 
 
+def _last(checkpoints):
+    """The checkpoint a run continues from: last.vn, or last.vnl of a run started by vanilla 0.1."""
+    if not checkpoints:
+        return None
+    p = os.path.join(os.fspath(checkpoints), "last.vn")
+    return p + "l" if not os.path.exists(p) and os.path.exists(p + "l") else p
+
+
 def _unfinished(model, path, epochs):
     """The training state in `path` if it is an interrupted run of this very model."""
     try:
@@ -702,7 +710,10 @@ def _best_of(saved, checkpoints, model):
     if saved.get("best"):
         return saved["best"]
     try:
-        old = vnl.load(os.path.join(os.fspath(checkpoints), "best.vnl")) if checkpoints else None
+        best = os.path.join(os.fspath(checkpoints), "best.vn") if checkpoints else None
+        if best and not os.path.exists(best) and os.path.exists(best + "l"):
+            best += "l"                                       # a run started by vanilla 0.1
+        old = vnl.load(best) if best else None
     except VanillaError:
         return None
     if old is None or old.class_names != model.class_names or len(old.history) > len(saved["state"]["history"]):

@@ -1,7 +1,8 @@
 """nn.Model: a detector you can train, measure, run, save and export."""
 
 from . import _native as N
-from . import _plan, _trace, vnl
+from . import _plan, _trace
+from . import vnfile as vnl
 from .errors import ConfigError, ShapeError, VanillaError, options
 from .nn.blocks import Block, Group
 from .nn.layers import LEAVES, DetectionHead
@@ -203,14 +204,17 @@ class Model(Block):
         return run(self, source, output, conf, iou, max_det, limit, batch_size, device)
 
     @options("save")
-    def save(self, path, training=True):
-        """Write a .vnl file. training=False leaves out the optimizer state."""
-        vnl.save(self, path, self._resume if training else None)
+    def save(self, path, training=True, engine="auto"):
+        """Write a .vn file. training=False leaves out the training state (and makes the file
+        runnable by vanilla-core on its own); engine=True/False forces the engine's program in or out."""
+        if engine not in ("auto", True, False):
+            raise ConfigError(f"engine is {engine!r}.", 'it is "auto", True or False.')
+        vnl.save(self, path, self._resume if training else None, engine)
 
     @options("onnx")
     def onnx(self, source, output=None):
         """Write ONNX (opset 17, float32, any batch size): model.onnx("model.onnx") exports this
-        model, model.onnx("model.vnl", "model.onnx") exports a saved one."""
+        model, model.onnx("model.vn", "model.onnx") exports a saved one."""
         from .onnx import export
         if output is None:
             return export(self, source)
@@ -218,7 +222,8 @@ class Model(Block):
 
     @options("export_engine")
     def export_engine(self, path):
-        """Write the optimized graph as a vanilla-core .vn file."""
+        """Write only the engine's program: a .vn file for vanilla-core, which vanilla cannot train."""
+        vnl.check_path(path)
         _plan.save(self, path)
 
     def copy(self):
