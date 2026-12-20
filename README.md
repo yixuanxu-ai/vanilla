@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="https://raw.githubusercontent.com/yixuanxu-ai/vanilla/main/assets/vanilla-banner.png" alt="vanilla" width="420">
+</p>
+
 # vanilla: beta releases
 
 This branch is a pip index. It is served at <https://yixuanxu-ai.github.io/vanilla/>.
