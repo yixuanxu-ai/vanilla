@@ -33,11 +33,11 @@ SECTIONS = {
     "What is not here yet": "limitations",
 }
 TITLES = {"files": "Saving, loading and ONNX", "errors": "Errors", "pedestrian-detector": "A pedestrian detector", "why": "Why vanilla",
-          "limitations": "What is not here yet", "reference": "API reference", "layers": "Layers", "quickstart": "Quickstart", "releases": "Releases"}
+          "limitations": "What is not here yet", "reference": "API reference", "layers": "Layers", "quickstart": "Quickstart", "releases": "Releases", "basics": "Object detection, explained"}
 
 TABS = [("Install", "install.html", "install"), ("Learn", "quickstart.html", "learn"), ("API", "reference.html", "api"), ("Resources", "releases.html", "resources")]
 NAV = {
-    "learn": [("Quickstart", "quickstart"), ("Guide", [("Models", "models"), ("Data", "data"), ("Training", "training"), ("Quantization", "quantization"),
+    "learn": [("Object detection, explained", "basics"), ("Quickstart", "quickstart"), ("Guide", [("Models", "models"), ("Data", "data"), ("Training", "training"), ("Quantization", "quantization"),
               ("Fine-tuning", "fine-tuning"), ("Benchmarking", "benchmarking"), ("Inference", "inference"), ("Saving, loading, ONNX", "files"), ("Errors", "errors")]),
               ("Tutorials", [("A pedestrian detector", "pedestrian-detector")]), ("About", [("Why vanilla", "why"), ("What is not here yet", "limitations")])],
     "install": [("Install", "install"), ("Releases", "releases")],
@@ -128,7 +128,7 @@ def nav_html(tab, page):
 
 def order():
     seq = []
-    for tab in ("install", "learn", "api"):
+    for tab in ("learn", "api"):
         for _, target in NAV[tab]:
             for p in ([target] if isinstance(target, str) else [x[1] for x in target]):
                 if p not in seq:

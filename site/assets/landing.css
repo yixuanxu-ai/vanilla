@@ -4,7 +4,8 @@
 .hero h1 { font-size: 52px; line-height: 1.1; font-weight: 400; letter-spacing: -1px; margin: 0 0 20px; }
 .hero p { font-size: 19px; color: #3c4043; margin: 0 0 28px; max-width: 560px; }
 .buttons { display: flex; gap: 12px; flex-wrap: wrap; }
-.pip { margin-top: 24px; display: inline-flex; align-items: center; gap: 12px; background: #fff; border: 1px solid #efdca8; border-radius: 8px; padding: 6px 6px 6px 16px; }
+.hero p.new { font-size: 15px; color: var(--muted); margin: 20px 0 0; }
+.pip { margin-top: 16px; display: inline-flex; align-items: center; gap: 12px; background: #fff; border: 1px solid #efdca8; border-radius: 8px; padding: 6px 6px 6px 16px; }
 .pip code { font-size: 15px; }
 .copy-text { border: 0; background: var(--cream); color: var(--accent); border-radius: 6px; padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; }
 .hero-code { background: #fff; border-radius: 12px; box-shadow: 0 1px 3px rgba(60,64,67,.2), 0 8px 24px rgba(60,64,67,.12); overflow: hidden; min-width: 0; }

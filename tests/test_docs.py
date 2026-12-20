@@ -33,10 +33,11 @@ def test_reference_is_complete():
             assert n == "self" or f"{n}" in text, (fn, n)
 
 
-def test_readme_models():
-    """Every model class in the README builds."""
+@pytest.mark.parametrize("doc", ["README.md", "site/pages/models.md"])
+def test_readme_models(doc):
+    """Every model class in the README and on the Models page builds."""
     scope = {}
-    for code in re.findall(r"```python\n(.*?)```", read("README.md"), re.S):
+    for code in re.findall(r"```python\n(.*?)```", read(*doc.split("/")), re.S):
         if "class " in code and "..." not in code and "data.load" not in code:
             code = re.sub(r"^model\.summary\(\)$", "", code, flags=re.M)
             exec("import vanilla\nimport vanilla.nn as nn\n" + code, scope)

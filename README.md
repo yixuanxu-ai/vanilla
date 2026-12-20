@@ -23,7 +23,7 @@ Contents: [Why](#why-vanilla) · [Install](#install) · [Models](#models) · [Da
 [Quantization](#quantization) · [Fine-tuning](#fine-tuning) · [Benchmarking](#benchmarking) · [Inference](#inference) ·
 [Saving and ONNX](#saving-loading-onnx) · [Errors](#errors-that-tell-you-the-fix) · [Full example](#full-example-a-pedestrian-detector)
 
-The website, with a quickstart and the full documentation: **<https://yixuanxu-ai.github.io/vanilla/>**.
+New to machine learning? The website explains every idea in plain words, then has a quickstart and the full documentation: **<https://yixuanxu-ai.github.io/vanilla/>**.
 
 Every option of every function is in [docs/reference.md](https://github.com/yixuanxu-ai/vanilla/blob/main/docs/reference.md), every layer in
 [docs/layers.md](https://github.com/yixuanxu-ai/vanilla/blob/main/docs/layers.md).

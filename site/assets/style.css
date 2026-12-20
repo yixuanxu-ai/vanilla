@@ -71,7 +71,8 @@ h2:hover .anchor, h3:hover .anchor, h4:hover .anchor { visibility: visible; text
 .content th { font-weight: 500; color: var(--muted); font-size: 14px; border-bottom: 2px solid var(--line); }
 .content blockquote { margin: 16px 0; padding: 12px 20px; background: var(--cream); border-left: 4px solid var(--accent-strong); border-radius: 0 8px 8px 0; }
 .content blockquote p { margin: 4px 0; }
-.content img { max-width: 100%; }
+.content img { max-width: 100%; border-radius: 8px; }
+.content img[src*="annotated"] { width: 320px; image-rendering: pixelated; }
 .highlight { position: relative; background: var(--code); border-radius: 8px; margin: 16px 0; }
 .highlight pre { margin: 0; padding: 16px 20px; overflow-x: auto; line-height: 1.5; }
 .copy { position: absolute; top: 8px; right: 8px; opacity: 0; transition: opacity .15s; border: 1px solid var(--line); background: #fff;
