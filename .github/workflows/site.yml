@@ -1,0 +1,43 @@
+# Builds the website from main and serves it, with the pip index from the `simple` branch
+# under /pyvanilla/, on GitHub Pages: https://yixuanxu-ai.github.io/vanilla/
+name: site
+on:
+  push:
+    branches: [main]
+    paths: ["README.md", "docs/**", "site/**", "examples/**", "assets/**", "tools/build_site.py", "src/vanilla/_version.py", ".github/workflows/site.yml"]
+  workflow_dispatch:          # the `simple` branch runs this after every new release
+permissions:
+  contents: read
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { ref: simple, path: _index }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -q markdown pygments
+      - run: python tools/build_site.py --index _index --out _site
+      - name: The pip index is complete
+        run: |
+          test -f _site/pyvanilla/index.html
+          for f in $(grep -o 'href="[^"#]*' _site/pyvanilla/index.html | cut -c7-); do test -f "_site/pyvanilla/$f"; done
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: _site }
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,58 @@
+<section class="hero">
+  <div class="hero-text">
+    <h1>Object detectors,<br>from scratch to shipped</h1>
+    <p>vanilla is a machine learning framework for building, training, fine-tuning, measuring and running convolutional object detectors in Python. It runs on its own engine, written in Rust, with no dependencies.</p>
+    <div class="buttons"><a class="button primary" href="quickstart.html">Get started</a><a class="button" href="install.html">Install</a></div>
+    <div class="pip"><code>pip install pyvanilla</code><button class="copy-text" data-copy="pip install pyvanilla" aria-label="Copy">Copy</button></div>
+  </div>
+  <div class="hero-code">
+    <div class="code-tabs" role="tablist">
+      <button class="on" data-pane="a">Train a detector</button><button data-pane="b">Your own layers</button><button data-pane="c">Ship it</button>
+    </div>
+    <div class="pane on" data-pane="a">{{hero}}</div>
+    <div class="pane" data-pane="b">{{custom}}</div>
+    <div class="pane" data-pane="c">{{ship}}</div>
+  </div>
+</section>
+
+<section class="band">
+  <div><b>0</b><span>dependencies</span></div>
+  <div><b>~1 MB</b><span>wheel, for Linux, macOS and Windows</span></div>
+  <div><b>60 s</b><span>for the quickstart below, on a laptop CPU</span></div>
+  <div><b>0.849</b><span>test mAP50 of the <a href="pedestrian-detector.html">pedestrian detector</a>, trained in 23 minutes on that CPU</span></div>
+</section>
+
+<section class="quick" id="quickstart">
+  <h2>Quickstart</h2>
+  <p class="lead">A complete detector: data, model, training, measurement and use. Every line is from <a href="{{repo}}/blob/main/examples/quickstart.py">examples/quickstart.py</a>, which the tests run.</p>
+  <ol class="steps">
+    <li><div class="num">0</div><div class="step"><h3>Install</h3><p>One package with nothing else to install. The import is <code>vanilla</code>.</p><div class="highlight"><pre><span></span>pip install pyvanilla</pre></div></div></li>
+    <li><div class="num">1</div><div class="step"><h3>{{step1title}}</h3><p>A built-in dataset, generated on your machine. Your own data is a folder of pictures and a folder of YAML files: see <a href="data.html">Data</a>.</p>{{step1}}</div></li>
+    <li><div class="num">2</div><div class="step"><h3>{{step2title}}</h3><p>A model is a class, as in PyTorch. Shapes are checked when it is created, and <code>model.summary()</code> prints every layer. See <a href="models.html">Models</a>.</p>{{step2}}</div></li>
+    <li><div class="num">3</div><div class="step"><h3>{{step3title}}</h3><p>A range test picks the learning rate; augmentation, averaged weights, early stopping and checkpoints are on by default. See <a href="training.html">Training</a>.</p>{{step3}}</div></li>
+    <li><div class="num">4</div><div class="step"><h3>{{step4title}}</h3><p>COCO-style mAP, precision and recall. On this run it printed <code>test mAP50: 0.803</code>. See <a href="benchmarking.html">Benchmarking</a>.</p>{{step4}}</div></li>
+    <li><div class="num">5</div><div class="step"><h3>{{step5title}}</h3><p>One <code>.vn</code> file, which vanilla-core can also run on its own. <code>infer</code> writes the annotated pictures. See <a href="inference.html">Inference</a>.</p>{{step5}}</div></li>
+  </ol>
+  <div class="center"><a class="button primary" href="quickstart.html">Read the full quickstart</a></div>
+</section>
+
+<section class="cards-wrap">
+  <h2>Why vanilla</h2>
+  <div class="cards">
+    <a class="card" href="models.html"><h3>Models you can read</h3><p>Layers in <code>__init__</code>, the flow in <code>forward()</code>. Skips, pyramids and your own blocks are ordinary Python.</p></a>
+    <a class="card" href="training.html"><h3>Training without tuning</h3><p>The learning rate is found for you, and every default can be changed by name.</p></a>
+    <a class="card" href="training.html"><h3>Training that survives</h3><p>Stop it with Ctrl+C, <code>kill</code> or a crash. Run it again and it continues, bit for bit.</p></a>
+    <a class="card" href="quantization.html"><h3>Small models</h3><p>int8, int4, fp16 and bf16, rounded after training or trained for with <code>qat=</code>.</p></a>
+    <a class="card" href="benchmarking.html"><h3>No silent quality loss</h3><p>Float32 everywhere, gradients tested against float64 PyTorch, and a one-call comparison with PyTorch and onnxruntime.</p></a>
+    <a class="card" href="errors.html"><h3>Errors that tell you the fix</h3><p>What went wrong, why, the fix, and the line of your code that caused it.</p></a>
+  </div>
+</section>
+
+<section class="next">
+  <h2>Where next</h2>
+  <div class="cards three">
+    <a class="card tall" href="pedestrian-detector.html"><span class="kicker">Tutorial</span><h3>A pedestrian detector</h3><p>A three-level detector on Penn-Fudan street photos: baseline, training, measurement, export.</p></a>
+    <a class="card tall" href="reference.html"><span class="kicker">API</span><h3>Every option of every function</h3><p>Training options, file format, metrics and environment variables.</p></a>
+    <a class="card tall" href="limitations.html"><span class="kicker">Honest</span><h3>What is not here yet</h3><p>GPU training, video and webcams are planned, not in this release.</p></a>
+  </div>
+</section>
