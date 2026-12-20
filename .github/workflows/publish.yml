@@ -1,0 +1,15 @@
+# The website (built from main) carries this branch's files under /pyvanilla/.
+# After a release is added here, rebuild it so the new files are served.
+name: publish
+on:
+  push:
+    branches: [simple]
+permissions:
+  actions: write
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh workflow run site.yml --ref main -R "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}

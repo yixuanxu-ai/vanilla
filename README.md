@@ -4,7 +4,8 @@
 
 # vanilla: beta releases
 
-This branch is a pip index. It is served at <https://yixuanxu-ai.github.io/vanilla/>.
+This branch is a pip index. Its files are served under <https://yixuanxu-ai.github.io/vanilla/pyvanilla/>, next to the
+website, which is built from `main`; a push here rebuilds the site.
 
 ```bash
 pip install --pre pyvanilla --index-url https://yixuanxu-ai.github.io/vanilla/
