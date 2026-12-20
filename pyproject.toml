@@ -28,7 +28,9 @@ dependencies = []
 test = ["pytest", "numpy", "onnx", "onnxruntime"]
 
 [project.urls]
-Homepage = "https://github.com/yixuanxu-ai/vanilla"
+Homepage = "https://yixuanxu-ai.github.io/vanilla/"
+Documentation = "https://yixuanxu-ai.github.io/vanilla/quickstart.html"
+Source = "https://github.com/yixuanxu-ai/vanilla"
 Engine = "https://github.com/yixuanxu-ai/vanilla-core"
 "Beta index" = "https://yixuanxu-ai.github.io/vanilla/"
 
