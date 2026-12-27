@@ -25,6 +25,8 @@ Contents: [Why](#why-vanilla) · [Install](#install) · [Models](#models) · [Da
 
 New to machine learning? The website explains every idea in plain words, then has a quickstart and the full documentation: **<https://yixuanxu-ai.github.io/vanilla/>**.
 
+Everything about vanilla and scoop in one file, from the basics to every option: **[docs.md](https://github.com/yixuanxu-ai/vanilla/blob/main/docs.md)**.
+
 Every option of every function is in [docs/reference.md](https://github.com/yixuanxu-ai/vanilla/blob/main/docs/reference.md), every layer in
 [docs/layers.md](https://github.com/yixuanxu-ai/vanilla/blob/main/docs/layers.md).
 

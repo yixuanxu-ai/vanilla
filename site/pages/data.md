@@ -83,7 +83,7 @@ sample["boxes"]       # [(class, x1, y1, x2, y2), ...] with coordinates from 0 t
 
 ## In more detail
 
-- `vanilla.data.load(path, split=(0.8, 0.1, 0.1), seed=1)` changes the shares and the shuffle.
+- `vanilla.data.load(path, split=(0.8, 0.1, 0.1), seed=0)` changes the shares and the shuffle.
 - `vanilla.data.datasets()` lists the built-in sets and which are already downloaded; `vanilla.data.fetch("vn:pennfudan")` downloads
   one ahead of time.
 - Built-in sets are kept in `~/.cache/vanilla/datasets`; set `VANILLA_DATASETS` to keep them elsewhere. Downloads are checked against

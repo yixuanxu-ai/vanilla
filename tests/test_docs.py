@@ -83,3 +83,42 @@ def test_quickstart_runs(tmp_path, monkeypatch, shapes):
     monkeypatch.chdir(tmp_path)
     exec(compile(code, "quickstart.py", "exec"), {"__name__": "__main__"})
     assert (tmp_path / "shapes.vn").exists() and len(os.listdir(tmp_path / "results" / "annotated")) == 4
+
+
+def test_docs_md(tmp_path, monkeypatch):
+    """docs.md: its layer examples hold, its models build, its blocks are valid, and its links land."""
+    text = read("docs.md")
+    monkeypatch.chdir(tmp_path)                           # nothing a snippet does lands in the repository
+    assert text.startswith('<p align="center">\n  <img src="https://raw.githubusercontent.com/yixuanxu-ai/vanilla/main/assets/vanilla-banner.png"')
+    scope = {}
+    ran = 0
+    for code in re.findall(r"```python\n(.*?)```", text, re.S):
+        if re.search(r"scoop\.(?!nn\b)[A-Za-z]", code.replace("import vanilla.scoop as scoop", "")) or re.search(r"\bdata\b", code) or "model.train" in code or "quantize(" in code \
+                or "..." in code or "load(" in code or "onnx(" in code or "save(" in code or "export_engine(" in code or "infer(" in code or "evaluate(" in code or "benchmark(" in code:
+            continue                                      # needs a pulled package, a dataset or a saved file
+        if "PedestrianDetector" in code:
+            continue                                      # needs conv() from earlier in the file; tested as examples/pedestrians.py
+        try:
+            exec("import vanilla\nimport vanilla.nn as nn\nimport vanilla.scoop as scoop\n" + code.replace("model.summary()", ""), scope)
+        except NameError as e:                            # a snippet that continues from one before it, on stand-in names
+            if e.name not in ("data", "base", "mine", "detector", "model", "run", "picture_array", "result", "report", "pkg", "small"):
+                raise
+            continue
+        if "Detector" in scope:
+            scope.pop("Detector")()
+        ran += 1
+    assert ran >= 12, ran
+    # every block shown in the scoop part passes the same check as `scoop build`
+    from vanilla.scoop import _sop
+    for code in re.findall(r"```python\n(import vanilla\.scoop as scoop\n\n\nclass .*?)```", text, re.S):
+        assert _sop.check_source(code, "blocks.py", {"blocks"})
+    # internal links
+    import unicodedata
+    def slug(h):
+        h = unicodedata.normalize("NFKD", h).lower()
+        return re.sub(r"[^\w\- ]", "", h).strip().replace(" ", "-")
+    anchors = {slug(h) for h in re.findall(r"^#+ (.+)$", text, re.M)}
+    missing = [a for a in re.findall(r"\]\(#([^)]+)\)", text) if a not in anchors]
+    assert not missing, missing
+    from vanilla import nn
+    assert not [n for n in nn.__all__ if n not in text]
