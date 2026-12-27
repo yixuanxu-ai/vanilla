@@ -1,0 +1,410 @@
+"""scoop: vanilla's package manager for blocks (layers), with a registry at https://yixuanxu-ai.github.io/scoop/.
+
+Make a package:
+
+    import vanilla.scoop as scoop
+
+    class ConvBlock(scoop.nn.Block):
+        def __init__(self, in_ch, out_ch): ...
+        def forward(self, x): ...
+
+then `scoop build` and `scoop upload dist/`. Use one:
+
+    scoop pull publisher/package@version          # in a terminal, once
+    block = scoop.ConvBlock(3, 16)                 # in a script
+"""
+
+import getpass
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+
+from .._version import __version__
+from ..errors import ConfigError, FormatError, suggest
+from . import _net, _sop, _store, nn
+from ._store import Package
+
+__all__ = ["nn", "pull", "get", "installed", "remove", "search", "init", "build", "upload", "login", "logout", "whoami", "Package"]
+
+KEY_URL = "https://github.com/settings/tokens/new?scopes=gist,public_repo&description=scoop"
+
+
+def _say(tag, text):
+    print(f"{tag:<9}{text}", flush=True)
+
+
+def _sop_error(e, kind=ConfigError):
+    return kind(e.message, e.why, e.fix)
+
+
+# -- using packages -------------------------------------------------------------------------------------------------------------
+class _NoBlock(ConfigError, AttributeError):
+    pass
+
+
+def __getattr__(name):
+    if name.startswith("_"):
+        raise AttributeError(name)
+    owners = _store.block_owners(name)
+    if len(owners) == 1:
+        return getattr(_store.load(*owners[0]), name)
+    if owners:
+        which = ", ".join(f"{p}/{n}" for p, n, _ in owners)
+        raise _NoBlock(f"{name} is in more than one pulled package: {which}.", "scoop.<Block> needs one owner.",
+                       f"say which: scoop.get(\"{owners[0][0]}/{owners[0][1]}\").{name}")
+    known = sorted({b for b in _store._blocks_cache if b} | set(__all__))
+    s = suggest(name, known)
+    raise _NoBlock(f"no pulled package has a block {name!r}.", "scoop.<Block> finds blocks in the packages you pulled.",
+                   f"did you mean scoop.{s}?" if s else f"find one at {_net.registry()}search.html?q={name}, then: scoop pull publisher/package")
+
+
+def get(spec):
+    """A pulled package by 'publisher/package' (the version in use) or 'publisher/package@version'."""
+    pub, name, ver = _store.split_spec(spec)
+    ver = ver or _store.installed().get(f"{pub}/{name}")
+    if not ver or _store.info_of(pub, name, ver) is None:
+        raise ConfigError(f"{spec} is not pulled.", None, f"scoop pull {spec}")
+    return _store.load(pub, name, ver)
+
+
+def installed():
+    """{'publisher/package': version} of the pulled packages in use."""
+    return dict(_store.installed())
+
+
+def _versions(pub, name):
+    try:
+        return json.loads(_net.fetch(f"{_net.registry()}api/{pub}/{name}.json"))
+    except _net.NetError as e:
+        if e.status == 404:
+            return None
+        raise
+
+
+def _check_requirement(info):
+    req = info.get("vanilla")
+    if not req:
+        return
+    op, want = req[:2], tuple(int(x) for x in req[2:].split("."))
+    have = tuple(int(x) for x in __version__.split("b")[0].split("rc")[0].split("a")[0].split(".")[: len(want)])
+    ok = {">=": have >= want, "==": have == want, "~=": have >= want and have[:len(want) - 1] == want[:len(want) - 1]}[op]
+    if not ok:
+        raise ConfigError(f"{info['name']}@{info['version']} needs vanilla {req}; this is {__version__}.", None, "pip install -U pyvanilla")
+
+
+def pull(spec, quiet=False):
+    """Download, check and install a package: 'publisher/package', 'publisher/package@version', or a .sop file for testing.
+    Returns the package; its blocks are then scoop.<Block> too."""
+    if str(spec).endswith(".sop") and os.path.exists(spec):
+        with open(spec, "rb") as f:
+            data = f.read()
+        try:
+            info, _ = _sop.unpack(data)
+        except _sop.SopError as e:
+            raise _sop_error(e, FormatError) from None
+        pub, name, ver = "local", info["name"], info["version"]
+    else:
+        pub, name, ver = _store.split_spec(spec)
+        meta = _versions(pub, name)
+        if meta is None:
+            raise ConfigError(f"the registry has no package {pub}/{name}.", None, f"search it: {_net.registry()}search.html?q={name}")
+        vs = meta.get("versions", {})
+        if ver is None:
+            stable = [v for v in vs if not _sop.is_pre(v) and not vs[v].get("yanked")]
+            pick = stable or [v for v in vs if not vs[v].get("yanked")]
+            if not pick:
+                raise ConfigError(f"{pub}/{name} has no version to pull.")
+            ver = max(pick, key=_sop.version_key)
+        elif ver not in vs:
+            have = ", ".join(sorted(vs, key=_sop.version_key, reverse=True)[:8])
+            raise ConfigError(f"{pub}/{name} has no version {ver}.", f"it has {have}." if have else None, f"scoop pull {pub}/{name}")
+        rec = vs[ver]
+        old = _store.info_of(pub, name, ver)
+        if old is not None and old.get("_sha256") == rec["sha256"]:
+            idx = _store.installed()
+            if idx.get(f"{pub}/{name}") != ver:
+                idx[f"{pub}/{name}"] = ver
+                _store._write_json(_store._index_path(), idx)
+                _store._blocks_cache.clear()
+            if not quiet:
+                _say("pulled", f"{pub}/{name}@{ver} (already here)")
+            return _store.load(pub, name, ver)
+        data = _net.fetch(_net.registry() + rec["file"], limit=_sop.MAX_SOP)
+        if len(data) != rec["size"] or _sop.sha256(data) != rec["sha256"]:
+            raise FormatError(f"the download of {pub}/{name}@{ver} does not match the registry's checksum.", "it was damaged or changed on the way.",
+                              "try again; if it keeps failing, open an issue at github.com/" + _net.repo())
+    try:
+        _check_requirement(_sop.unpack(data)[0])
+        info = _store.install(pub, name, ver, data)
+    except _sop.SopError as e:
+        raise _sop_error(e, FormatError) from None
+    info["_sha256"] = _sop.sha256(data)
+    _store._write_json(os.path.join(_store._dir(pub, name, ver), "sop.json"), info)
+    pkg = _store.load(pub, name, ver)
+    if not quiet:
+        _say("pulled", f"{pub}/{name}@{ver}: " + ", ".join(f"scoop.{b}" for b in pkg.blocks))
+    return pkg
+
+
+def remove(spec):
+    """Remove a pulled package (every version, or the one given)."""
+    pub, name, ver = _store.split_spec(spec)
+    if f"{pub}/{name}" not in _store.installed() and not ver:
+        raise ConfigError(f"{pub}/{name} is not pulled.")
+    _store.remove(pub, name, ver)
+
+
+def search(text=""):
+    """Packages in the registry whose name, description or blocks contain `text`."""
+    rows = json.loads(_net.fetch(f"{_net.registry()}api/index.json"))
+    t = text.lower()
+    return [r for r in rows if not t or t in r["name"] or t in f"{r['publisher']}/{r['name']}" or t in r.get("description", "").lower()
+            or any(t in b.lower() for b in r.get("blocks", []))]
+
+
+# -- making packages --------------------------------------------------------------------------------------------------------------
+_YML = """# scoop.yml: what `scoop build` puts in the package. https://yixuanxu-ai.github.io/scoop/help.html
+name: {name}
+version: 0.1.0
+description: A convolution, batch normalisation and SiLU in one block.
+author: Your Name
+source: blocks.py           # or a list:  source: [blocks.py, more.py]
+license: MIT
+repo: https://github.com/you/{name}
+# whitepaper: https://arxiv.org/abs/...
+# keywords: [conv, detection]
+"""
+
+_BLOCKS = '''import vanilla.scoop as scoop
+
+
+class ConvBlock(scoop.nn.Block):
+    """A 3x3 convolution, batch normalisation and SiLU."""
+
+    def __init__(self, in_ch, out_ch, stride=1):
+        super().__init__()
+        self.conv = scoop.nn.Conv2D(in_ch, out_ch, kernel_size=3, stride=stride, bias=False)
+        self.bn = scoop.nn.BatchNorm(out_ch)
+        self.act = scoop.nn.SiLU()
+
+    def forward(self, x):
+        return self.act(self.bn(self.conv(x)))
+'''
+
+
+def init(name, path="."):
+    """Start a package: scoop.yml, blocks.py and README.md in `path` (nothing is overwritten)."""
+    if not _sop.NAME.fullmatch(name):
+        raise ConfigError(f"{name!r} is not a package name.", "names are lower case letters, digits and dashes.", "for example: conv-blocks")
+    os.makedirs(path, exist_ok=True)
+    made = []
+    for f, text in (("scoop.yml", _YML.format(name=name)), ("blocks.py", _BLOCKS),
+                    ("README.md", f"# {name}\n\nWhat the blocks are for, and an example.\n\n```python\nimport vanilla.scoop as scoop\n\n"
+                                  f"block = scoop.ConvBlock(3, 16)\n```\n")):
+        p = os.path.join(path, f)
+        if not os.path.exists(p):
+            with open(p, "w") as fh:
+                fh.write(text)
+            made.append(f)
+    return made
+
+
+def _read_project(path):
+    yml = os.path.join(path, "scoop.yml")
+    if not os.path.exists(yml):
+        raise ConfigError(f"there is no scoop.yml in {os.path.abspath(path)}.", "scoop build packs the folder that has one.",
+                          "start one: scoop init <name>")
+    with open(yml, encoding="utf-8") as f:
+        text = f.read()
+    try:
+        meta = _sop.metadata(_sop.parse_yml(text))
+    except _sop.SopError as e:
+        raise _sop_error(e) from None
+    root = os.path.realpath(path)
+    sources = {}
+    for s in meta["source"]:
+        p = os.path.realpath(os.path.join(root, *s.split("/")))
+        if not p.startswith(root + os.sep):
+            raise ConfigError(f"source {s} is outside the package folder.")
+        if not os.path.isfile(p):
+            raise ConfigError(f"source {s} does not exist.", f"scoop.yml lists it; looked in {root}.")
+        with open(p, "rb") as f:
+            sources[s] = f.read()
+
+    def optional(name):
+        p = os.path.join(root, name)
+        if os.path.isfile(p):
+            with open(p, "rb") as f:
+                return f.read()
+        return None
+
+    readme = meta.get("readme")
+    if readme and not os.path.isfile(os.path.join(root, readme)):
+        raise ConfigError(f"readme {readme} does not exist.")
+    return meta, sources, optional(readme or "README.md"), optional("LICENSE")
+
+
+def build(path=".", quiet=False):
+    """Check and pack the package in `path`: build/<name>-<version>/ holds the files, dist/<name>-<version>.sop the package.
+    Returns the .sop's path."""
+    meta, sources, readme, lic = _read_project(path)
+    try:
+        data, info = _sop.pack(meta, sources, readme, lic)
+    except _sop.SopError as e:
+        raise _sop_error(e) from None
+    # import it, as `scoop pull` will: the blocks must be real scoop.nn.Blocks
+    try:
+        _store.import_sources(os.path.realpath(path), info, meta["name"], ("build", meta["name"], meta["version"]))
+    finally:
+        for m in [m for m in sys.modules if m.startswith("vanilla.scoop._pkg_build__")]:
+            del sys.modules[m]
+    stem = f"{meta['name']}-{meta['version']}"
+    tree = os.path.join(path, "build", stem)
+    if os.path.isdir(tree):
+        shutil.rmtree(tree)
+    for n, b in [*((f"src/{s}", c) for s, c in sources.items()), ("sop.json", json.dumps(info, indent=1, sort_keys=True).encode()),
+                 *((("README.md", readme),) if readme is not None else ()), *((("LICENSE", lic),) if lic is not None else ())]:
+        p = os.path.join(tree, *n.split("/"))
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "wb") as f:
+            f.write(b)
+    os.makedirs(os.path.join(path, "dist"), exist_ok=True)
+    out = os.path.join(path, "dist", stem + ".sop")
+    with open(out + ".tmp", "wb") as f:
+        f.write(data)
+    os.replace(out + ".tmp", out)
+    if not quiet:
+        _say("blocks", ", ".join(b["signature"] for b in info["blocks"]))
+        _say("built", f"{out} ({len(data):,} bytes, sha256 {_sop.sha256(data)[:16]}...)")
+    return out
+
+
+# -- the login ------------------------------------------------------------------------------------------------------------------
+def _check_key(key):
+    user, headers = _net.github("GET", "/user", key)
+    scopes = headers.get("X-OAuth-Scopes") or headers.get("x-oauth-scopes")
+    if scopes is not None:
+        have = {s.strip() for s in scopes.split(",")}
+        missing = [s for s in ("gist", "public_repo") if s not in have and not (s == "public_repo" and "repo" in have)]
+        if missing:
+            raise ConfigError(f"the key lacks the {' and '.join(missing)} permission.", "scoop upload stores the package in a gist and asks the "
+                              "registry to publish it with an issue.", f"make a key with both: {KEY_URL}")
+    return user["login"].lower()
+
+
+def login(key=None, use_gh=None):
+    """Save a GitHub key (an API key) for uploads. It is forgotten after two weeks. Returns the user name."""
+    if key is None:
+        gh = shutil.which("gh")
+        if gh and use_gh is not False:
+            try:
+                token = subprocess.run([gh, "auth", "token"], capture_output=True, text=True, timeout=20).stdout.strip()
+            except (OSError, subprocess.SubprocessError):
+                token = ""
+            if token and (use_gh or (sys.stdin.isatty() and input("Use your GitHub CLI login? [Y/n] ").strip().lower() in ("", "y", "yes"))):
+                key = token
+        if key is None:
+            if not sys.stdin.isatty():
+                raise ConfigError("no key was given.", "scoop login asks for it in a terminal.", "set SCOOP_API_KEY, or pipe it: scoop login --key-stdin")
+            print(f"Accounts are GitHub accounts. Make a key with the gist and public_repo scopes:\n  {KEY_URL}")
+            key = getpass.getpass("API key: ").strip()
+    if not key:
+        raise ConfigError("the key is empty.")
+    user = _check_key(key)
+    expires = _store.save_key(user, key)
+    _say("login", f"{user} (the key is saved until {time.strftime('%Y-%m-%d', time.localtime(expires))})")
+    return user
+
+
+def logout():
+    """Forget the saved key."""
+    return _store.forget_key()
+
+
+def whoami():
+    """(user, expiry time) of the saved key, or None."""
+    k = _store.saved_key()
+    return None if k in (None, "expired") else (k[0], k[2])
+
+
+def _key():
+    env = os.environ.get("SCOOP_API_KEY")
+    if env:
+        return _check_key(env), env
+    k = _store.saved_key()
+    if k == "expired":
+        _say("login", "the saved key is two weeks old and was forgotten.")
+    if k in (None, "expired"):
+        if not sys.stdin.isatty():
+            raise ConfigError("you are not logged in.", "uploads need a GitHub key.", "scoop login, or set SCOOP_API_KEY")
+        login()
+        k = _store.saved_key()
+    return k[0], k[1]
+
+
+# -- uploading --------------------------------------------------------------------------------------------------------------------
+MARK = "<!-- scoop:upload -->"
+RESULT = "<!-- scoop:result "
+
+
+def upload(dist="dist", wait=300):
+    """Publish every .sop in `dist` (a folder or one file) under your GitHub name. Waits up to `wait` seconds for the registry."""
+    import base64
+    if os.path.isdir(dist):
+        files = sorted(os.path.join(dist, f) for f in os.listdir(dist) if f.endswith(".sop"))
+    elif os.path.isfile(dist):
+        files = [dist]
+    else:
+        raise ConfigError(f"{dist} does not exist.", None, "build first: scoop build")
+    if not files:
+        raise ConfigError(f"{dist} has no .sop files.", None, "build first: scoop build")
+    checked = []
+    for p in files:
+        with open(p, "rb") as f:
+            data = f.read()
+        try:
+            info, _ = _sop.unpack(data)
+        except _sop.SopError as e:
+            raise ConfigError(f"{p}: {e.message}", e.why, e.fix) from None
+        checked.append((p, data, info))
+    user, key = _key()
+    results = []
+    for p, data, info in checked:
+        spec = f"{user}/{info['name']}@{info['version']}"
+        meta = _versions(user, info["name"])
+        if meta and info["version"] in meta.get("versions", {}):
+            raise ConfigError(f"{spec} is already published.", "a published version never changes.", "raise version in scoop.yml and build again.")
+        gist, _ = _net.github("POST", "/gists", key, {"description": f"scoop upload {spec} (deleted once published)", "public": False,
+                                                     "files": {f"{info['name']}-{info['version']}.sop.b64": {"content": base64.b64encode(data).decode()}}})
+        body = {"scoop": 1, "package": info["name"], "version": info["version"], "sha256": _sop.sha256(data), "size": len(data), "gist": gist["id"]}
+        issue, _ = _net.github("POST", f"/repos/{_net.repo()}/issues", key, {
+            "title": f"publish {spec}",
+            "body": f"{MARK}\n`scoop upload` asks the registry to publish **{spec}**. The registry's workflow checks it and answers here.\n\n"
+                    f"```json\n{json.dumps(body)}\n```\n"})
+        _say("uploaded", f"{spec}: waiting for the registry ({issue['html_url']})")
+        results.append(_wait(issue["number"], key, gist["id"], spec, wait))
+    return results
+
+
+def _wait(number, key, gist, spec, wait):
+    deadline = time.time() + wait
+    while time.time() < deadline:
+        time.sleep(5)
+        comments, _ = _net.github("GET", f"/repos/{_net.repo()}/issues/{number}/comments", key)
+        for c in comments or []:
+            b = c.get("body", "")
+            if c.get("user", {}).get("login") == "github-actions[bot]" and b.startswith(RESULT):
+                res = json.loads(b[len(RESULT):b.index("-->")])
+                try:
+                    _net.github("DELETE", f"/gists/{gist}", key)
+                except _net.NetError:
+                    pass
+                if not res.get("ok"):
+                    raise ConfigError(f"the registry refused {spec}: {res.get('error')}", res.get("why"), res.get("fix"))
+                _say("published", f"{spec}: {res['url']}")
+                return res
+    _say("pending", f"{spec}: no answer from the registry yet; see github.com/{_net.repo()}/issues/{number}")
+    return {"ok": None, "issue": number}

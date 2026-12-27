@@ -39,9 +39,25 @@ def shapes(model):
             parts = n["layer"].split(".")
             for i in range(1, len(parts) + 1):
                 made.setdefault(".".join(parts[:i]), set()).add(n["out"])
-    # a block's outputs are the values it made that something outside it reads
+    # a block's outputs are the values it made that something outside it reads. An add or concat is not a layer:
+    # it is placed in the deepest block that holds all its inputs (a residual's sum belongs to the residual's parent)
+    maker = {}
+
+    def common(paths):
+        parts = [p.split(".") if p else [] for p in paths]
+        out = []
+        for level in zip(*parts) if parts else ():
+            if len(set(level)) != 1:
+                break
+            out.append(level[0])
+        return ".".join(out)
+
     for n in nodes:
-        who = n["layer"] if n["op"] == "layer" else None
+        if n["op"] == "layer":
+            who = n["layer"]
+        else:
+            who = common([maker.get(r, "") for r in n["in"] if isinstance(r, int)])
+        maker[n["out"]] = who
         for r in n["in"]:
             if isinstance(r, int):
                 read_after.setdefault(r, []).append(who)

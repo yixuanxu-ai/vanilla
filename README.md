@@ -318,6 +318,25 @@ at      model.py:12
 
 Shapes are checked when the model is created, by running `forward()` once. `VANILLA_TRACEBACK=1` shows the full traceback.
 
+## Sharing blocks: scoop
+
+scoop, vanilla's package manager, comes with it. It shares blocks (layers), not models. The registry is
+<https://yixuanxu-ai.github.io/scoop/>.
+
+```bash
+scoop pull yixuanxu-ai/conv-blocks@0.1.0
+```
+
+```python
+import vanilla.scoop as scoop
+
+stem = scoop.ConvBlock(3, 16, stride=2)        # a block from the pulled package, in any model
+```
+
+To share your own, write classes that subclass `scoop.nn.Block`, describe them in `scoop.yml`, then run `scoop build` (it writes
+`build/` and `dist/<name>-<version>.sop`) and `scoop upload dist/`. Uploads use your GitHub account: `scoop login` saves the key for
+two weeks. See [the scoop page](https://yixuanxu-ai.github.io/vanilla/scoop.html).
+
 ## Full example: a pedestrian detector
 
 [examples/pedestrians.py](https://github.com/yixuanxu-ai/vanilla/blob/main/examples/pedestrians.py) is a whole project in one file: a built-in dataset, a

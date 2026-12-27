@@ -24,6 +24,9 @@ classifiers = [
 ]
 dependencies = []
 
+[project.scripts]
+scoop = "vanilla.scoop.cli:main"
+
 [project.optional-dependencies]
 test = ["pytest", "numpy", "onnx", "onnxruntime"]
 
