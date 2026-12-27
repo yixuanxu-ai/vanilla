@@ -1572,6 +1572,7 @@ Terminals without Unicode get `#`, `+--` and `~` in place of the bar, tree and e
 | `VANILLA_TRACEBACK=1` | full Python tracebacks with errors |
 | `VANILLA_PLAN=0` | run models layer by layer instead of through the fused plan |
 | `NO_COLOR` | plain output |
+| `VANILLA_NO_NOTICE=1` | no deprecation notice when vanilla is imported |
 | scoop's | see [scoop's environment variables](#scoops-environment-variables) |
 
 ## 27. Tutorial: a pedestrian detector

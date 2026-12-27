@@ -1,6 +1,9 @@
 """vanilla: build, train, fine-tune, measure and run convolutional object detectors."""
 
 from ._version import __version__
+from . import _notice
+
+_notice.show()
 
 from . import data, nn
 from .bench import benchmark, evaluate

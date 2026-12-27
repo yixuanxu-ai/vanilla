@@ -11,6 +11,10 @@ on its own compute engine ([vanilla-core](https://github.com/yixuanxu-ai/vanilla
 pip install pyvanilla
 ```
 
+> [!WARNING]
+> This version of Vanilla is going to be deprecated. A new API frontend will be made as a following update.
+> Read more at: https://yixuan.bot.nu/blog/post/?vanillas-new-api
+
 ```python
 import vanilla
 import vanilla.nn as nn

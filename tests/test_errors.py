@@ -13,7 +13,7 @@ from conftest import Small
 def script(tmp_path, text, **env):
     f = tmp_path / "model.py"
     f.write_text("import vanilla\nimport vanilla.nn as nn\n" + text)
-    p = subprocess.run([sys.executable, str(f)], capture_output=True, text=True, encoding="utf-8", env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path), **env})
+    p = subprocess.run([sys.executable, str(f)], capture_output=True, text=True, encoding="utf-8", env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path), "VANILLA_NO_NOTICE": "1", **env})
     assert p.returncode != 0
     return p.stderr.strip()
 
