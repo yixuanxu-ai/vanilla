@@ -72,7 +72,7 @@ def project(tmp_path, name="test-blocks", version="0.1.0", code=BLOCKS, extra=""
 def test_build_pull_and_use(tmp_path):
     d = project(tmp_path)
     out = scoop.build(str(d), quiet=True)
-    assert out.endswith("dist/test-blocks-0.1.0.sop") and (d / "build" / "test-blocks-0.1.0" / "src" / "blocks.py").exists()
+    assert out.replace(os.sep, "/").endswith("dist/test-blocks-0.1.0.sop") and (d / "build" / "test-blocks-0.1.0" / "src" / "blocks.py").exists()
     first = open(out, "rb").read()
     assert scoop.build(str(d), quiet=True) and open(out, "rb").read() == first, "builds are reproducible"
     pkg = scoop.pull(out, quiet=True)
