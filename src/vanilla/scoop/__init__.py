@@ -33,7 +33,7 @@ KEY_URL = "https://github.com/settings/tokens/new?scopes=gist,public_repo&descri
 
 
 def _say(tag, text):
-    print(f"{tag:<9}{text}", flush=True)
+    print(f"{tag:<10}{text}", flush=True)
 
 
 def _sop_error(e, kind=ConfigError):
