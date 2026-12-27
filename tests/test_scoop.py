@@ -302,7 +302,8 @@ def test_login_and_upload(fake, tmp_path, monkeypatch, capsys):
     scoop.build(str(d), quiet=True)
     monkeypatch.setattr(time, "sleep", lambda s: None)
     res = scoop.upload(str(d / "dist"))
-    assert res[0]["ok"] and "published" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert res[0]["ok"] and "+ someone/test-blocks@0.1.0" in out and "Uploading test-blocks-0.1.0.sop" in out
     posts = [c for c in fake.calls if c[0] == "POST"]
     gist = posts[0][2]["files"]["test-blocks-0.1.0.sop.b64"]["content"]
     assert base64.b64decode(gist) == open(d / "dist" / "test-blocks-0.1.0.sop", "rb").read()
@@ -325,5 +326,8 @@ def test_the_command(tmp_path, monkeypatch, capsys):
     assert cli(["pull", "dist/my-blocks-0.1.0.sop"]) == 0
     assert cli(["list"]) == 0 and "local/my-blocks@0.1.0" in capsys.readouterr().out
     assert cli(["pull", "not a spec"]) == 1 and "is not a package" in capsys.readouterr().err
-    assert cli(["whoami"]) == 0 and "not logged in" in capsys.readouterr().out
+    assert cli(["whoami"]) == 1 and "ERR! not logged in" in capsys.readouterr().err
+    assert cli(["pull", "dist/my-blocks-0.1.0.sop", "not a spec"]) == 1
+    out = capsys.readouterr()
+    assert "Successfully installed local/my-blocks@0.1.0" in out.out and "scoop pulled 1/2 packages." in out.out and "ERR!" in out.err
     assert sys.modules["vanilla.scoop"].ConvBlock

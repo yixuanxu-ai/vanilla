@@ -33,11 +33,20 @@ class NetError(ConfigError):
         self.status = status
 
 
-def fetch(url, timeout=30, limit=8 << 20):
+def fetch(url, timeout=30, limit=8 << 20, progress=None):
     req = urllib.request.Request(url, headers={"User-Agent": AGENT})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
-            data = r.read(limit + 1)
+            parts, got = [], 0
+            while got <= limit:
+                chunk = r.read(16384)
+                if not chunk:
+                    break
+                parts.append(chunk)
+                got += len(chunk)
+                if progress:
+                    progress(got)
+            data = b"".join(parts)
     except urllib.error.HTTPError as e:
         raise NetError(f"{url}: HTTP {e.code}.", status=e.code) from None
     except (urllib.error.URLError, OSError) as e:

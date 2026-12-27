@@ -24,7 +24,10 @@ import time
 
 from .._version import __version__
 from ..errors import ConfigError, FormatError, suggest
-from . import _net, _sop, _store, nn
+import contextlib
+
+from . import _net, _out, _sop, _store, nn
+from ._out import say
 from ._store import Package
 
 __all__ = ["nn", "pull", "get", "installed", "remove", "search", "init", "build", "upload", "login", "logout", "whoami", "Package"]
@@ -32,8 +35,18 @@ __all__ = ["nn", "pull", "get", "installed", "remove", "search", "init", "build"
 KEY_URL = "https://github.com/settings/tokens/new?scopes=gist,public_repo&description=scoop"
 
 
-def _say(tag, text):
-    print(f"{tag:<10}{text}", flush=True)
+@contextlib.contextmanager
+def _quiet(on):
+    before, _out.quiet = _out.quiet, bool(on) or _out.quiet
+    try:
+        yield
+    finally:
+        _out.quiet = before
+
+
+def _home_short(path):
+    h = os.path.expanduser("~")
+    return "~" + path[len(h):] if path.startswith(h) else path
 
 
 def _sop_error(e, kind=ConfigError):
@@ -98,7 +111,13 @@ def _check_requirement(info):
 def pull(spec, quiet=False):
     """Download, check and install a package: 'publisher/package', 'publisher/package@version', or a .sop file for testing.
     Returns the package; its blocks are then scoop.<Block> too."""
+    with _quiet(quiet):
+        return _pull(spec)
+
+
+def _pull(spec):
     if str(spec).endswith(".sop") and os.path.exists(spec):
+        say(f"Processing {spec}")
         with open(spec, "rb") as f:
             data = f.read()
         try:
@@ -129,24 +148,36 @@ def pull(spec, quiet=False):
                 idx[f"{pub}/{name}"] = ver
                 _store._write_json(_store._index_path(), idx)
                 _store._blocks_cache.clear()
-            if not quiet:
-                _say("pulled", f"{pub}/{name}@{ver} (already here)")
+            say(f"Requirement already satisfied: {pub}/{name}@{ver} in {_home_short(_store.home())}")
             return _store.load(pub, name, ver)
-        data = _net.fetch(_net.registry() + rec["file"], limit=_sop.MAX_SOP)
+        say(f"Collecting {pub}/{name}@{ver}")
+        say(f"  Downloading {os.path.basename(rec['file'])} ({_out.size(rec['size'])})")
+        bar = _out.Bar(rec["size"])
+        data = _net.fetch(_net.registry() + rec["file"], limit=_sop.MAX_SOP, progress=bar.update)
+        bar.close()
         if len(data) != rec["size"] or _sop.sha256(data) != rec["sha256"]:
             raise FormatError(f"the download of {pub}/{name}@{ver} does not match the registry's checksum.", "it was damaged or changed on the way.",
                               "try again; if it keeps failing, open an issue at github.com/" + _net.repo())
+        say(f"  Verifying sha256 {dim_ok()}")
     try:
-        _check_requirement(_sop.unpack(data)[0])
+        checked = _sop.unpack(data)[0]
+        n = len(checked["blocks"])
+        say(f"  Checking the code {dim_ok(str(n) + ' block' + ('s' if n != 1 else ''))}")
+        _check_requirement(checked)
+        say(f"Installing collected packages: {pub}/{name}")
         info = _store.install(pub, name, ver, data)
     except _sop.SopError as e:
         raise _sop_error(e, FormatError) from None
     info["_sha256"] = _sop.sha256(data)
     _store._write_json(os.path.join(_store._dir(pub, name, ver), "sop.json"), info)
     pkg = _store.load(pub, name, ver)
-    if not quiet:
-        _say("pulled", f"{pub}/{name}@{ver}: " + ", ".join(f"scoop.{b}" for b in pkg.blocks))
+    say(_out.green(f"Successfully installed {pub}/{name}@{ver}"))
+    say(_out.dim("  use: ") + ", ".join(f"scoop.{b}" for b in pkg.blocks))
     return pkg
+
+
+def dim_ok(note=None):
+    return "... " + _out.green("ok") + (_out.dim(f" ({note})") if note else "")
 
 
 def remove(spec):
@@ -250,7 +281,13 @@ def _read_project(path):
 def build(path=".", quiet=False):
     """Check and pack the package in `path`: build/<name>-<version>/ holds the files, dist/<name>-<version>.sop the package.
     Returns the .sop's path."""
+    with _quiet(quiet):
+        return _build(path)
+
+
+def _build(path):
     meta, sources, readme, lic = _read_project(path)
+    say(f"Building {meta['name']}@{meta['version']} from {os.path.join(path, 'scoop.yml')}")
     try:
         data, info = _sop.pack(meta, sources, readme, lic)
     except _sop.SopError as e:
@@ -276,9 +313,16 @@ def build(path=".", quiet=False):
     with open(out + ".tmp", "wb") as f:
         f.write(data)
     os.replace(out + ".tmp", out)
-    if not quiet:
-        _say("blocks", ", ".join(b["signature"] for b in info["blocks"]))
-        _say("built", f"{out} ({len(data):,} bytes, sha256 {_sop.sha256(data)[:16]}...)")
+    files = {f"src/{s}": c for s, c in sources.items()}
+    files.update({k: v for k, v in (("README.md", readme), ("LICENSE", lic)) if v is not None})
+    files["sop.json"] = json.dumps(info, indent=1, sort_keys=True).encode()
+    say(f"  Checking the code {dim_ok()}")
+    say(f"  Importing the blocks {dim_ok()}")
+    say()
+    _out.report(f"{meta['name']}@{meta['version']}", info, files, out, len(data), _sop.sha256(data))
+    say()
+    say(_out.green(f"Successfully built {out}"))
+    say(_out.dim(f"  try it: scoop pull {out}    publish it: scoop upload {os.path.dirname(out)}"))
     return out
 
 
@@ -315,7 +359,8 @@ def login(key=None, use_gh=None):
         raise ConfigError("the key is empty.")
     user = _check_key(key)
     expires = _store.save_key(user, key)
-    _say("login", f"{user} (the key is saved until {time.strftime('%Y-%m-%d', time.localtime(expires))})")
+    say(f"Logged in as {_out.bold(user)} on https://github.com.")
+    say(_out.dim(f"The key is saved for your user until {time.strftime('%Y-%m-%d', time.localtime(expires))} (two weeks)."))
     return user
 
 
@@ -336,7 +381,7 @@ def _key():
         return _check_key(env), env
     k = _store.saved_key()
     if k == "expired":
-        _say("login", "the saved key is two weeks old and was forgotten.")
+        _out.warn("the saved key was two weeks old and has been forgotten: log in again.")
     if k in (None, "expired"):
         if not sys.stdin.isatty():
             raise ConfigError("you are not logged in.", "uploads need a GitHub key.", "scoop login, or set SCOOP_API_KEY")
@@ -350,8 +395,13 @@ MARK = "<!-- scoop:upload -->"
 RESULT = "<!-- scoop:result "
 
 
-def upload(dist="dist", wait=300):
+def upload(dist="dist", wait=300, quiet=False):
     """Publish every .sop in `dist` (a folder or one file) under your GitHub name. Waits up to `wait` seconds for the registry."""
+    with _quiet(quiet):
+        return _upload(dist, wait)
+
+
+def _upload(dist, wait):
     import base64
     if os.path.isdir(dist):
         files = sorted(os.path.join(dist, f) for f in os.listdir(dist) if f.endswith(".sop"))
@@ -371,20 +421,25 @@ def upload(dist="dist", wait=300):
             raise ConfigError(f"{p}: {e.message}", e.why, e.fix) from None
         checked.append((p, data, info))
     user, key = _key()
+    say(f"Uploading distributions to {_net.registry()} as {_out.bold(user)}")
     results = []
     for p, data, info in checked:
         spec = f"{user}/{info['name']}@{info['version']}"
         meta = _versions(user, info["name"])
         if meta and info["version"] in meta.get("versions", {}):
             raise ConfigError(f"{spec} is already published.", "a published version never changes.", "raise version in scoop.yml and build again.")
+        say(f"Uploading {os.path.basename(p)}")
+        bar = _out.Bar(len(data))
         gist, _ = _net.github("POST", "/gists", key, {"description": f"scoop upload {spec} (deleted once published)", "public": False,
                                                      "files": {f"{info['name']}-{info['version']}.sop.b64": {"content": base64.b64encode(data).decode()}}})
+        bar.n = len(data)
+        bar.close()
         body = {"scoop": 1, "package": info["name"], "version": info["version"], "sha256": _sop.sha256(data), "size": len(data), "gist": gist["id"]}
         issue, _ = _net.github("POST", f"/repos/{_net.repo()}/issues", key, {
             "title": f"publish {spec}",
             "body": f"{MARK}\n`scoop upload` asks the registry to publish **{spec}**. The registry's workflow checks it and answers here.\n\n"
                     f"```json\n{json.dumps(body)}\n```\n"})
-        _say("uploaded", f"{spec}: waiting for the registry ({issue['html_url']})")
+        say(f"  Waiting for the registry's checks {_out.dim('(' + issue['html_url'] + ')')}")
         results.append(_wait(issue["number"], key, gist["id"], spec, wait))
     return results
 
@@ -404,7 +459,9 @@ def _wait(number, key, gist, spec, wait):
                     pass
                 if not res.get("ok"):
                     raise ConfigError(f"the registry refused {spec}: {res.get('error')}", res.get("why"), res.get("fix"))
-                _say("published", f"{spec}: {res['url']}")
+                say(f"  Checks passed {dim_ok()}")
+                say(_out.green(f"+ {spec}"))
+                say(f"View at:\n{res['url']}")
                 return res
-    _say("pending", f"{spec}: no answer from the registry yet; see github.com/{_net.repo()}/issues/{number}")
+    _out.warn(f"no answer from the registry yet for {spec}; it may still publish it. See https://github.com/{_net.repo()}/issues/{number}")
     return {"ok": None, "issue": number}

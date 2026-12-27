@@ -43,49 +43,85 @@ def main(argv=None):
     sub.add_parser("logout")
     sub.add_parser("whoami")
     args = p.parse_args(argv)
+    from . import _out
+    from ._out import say
     try:
         if args.cmd is None:
             print(HELP)
-        elif args.cmd == "pull":
+            return 0
+        if args.cmd not in ("whoami",):
+            _out.header()
+        if args.cmd == "pull":
+            done = 0
             for s in args.spec:
-                scoop.pull(s)
-        elif args.cmd == "list":
+                try:
+                    scoop.pull(s)
+                    done += 1
+                except VanillaError as e:
+                    _out.error(e)
+                say()
+            _out.tally("pulled", done, len(args.spec))
+            return 0 if done == len(args.spec) else 1
+        if args.cmd == "list":
             rows = scoop.installed()
-            if not rows:
-                print("nothing pulled yet: scoop pull publisher/package")
+            branches = []
             for k, v in sorted(rows.items()):
                 pub, name = k.split("/")
                 info = scoop._store.info_of(pub, name, v) or {}
-                print(f"{k}@{v:<12} " + ", ".join(b["name"] for b in info.get("blocks", [])))
+                branches.append((f"{k}@{v}", ", ".join(b["name"] for b in info.get("blocks", []))))
+            _out.tree(scoop._store.home(), branches or [("(empty)", "scoop pull publisher/package")])
+            say(f"{len(rows)} package{'s' if len(rows) != 1 else ''} pulled.")
         elif args.cmd == "remove":
+            done = 0
             for s in args.spec:
-                scoop.remove(s)
-                print(f"removed  {s}")
+                say(f"Uninstalling {s}:")
+                try:
+                    scoop.remove(s)
+                    say(_out.green(f"  Successfully uninstalled {s}"))
+                    done += 1
+                except VanillaError as e:
+                    _out.error(e)
+            _out.tally("removed", done, len(args.spec))
+            return 0 if done == len(args.spec) else 1
         elif args.cmd == "search":
             rows = scoop.search(args.text)
-            for r in rows:
-                print(f"{r['publisher']}/{r['name']}@{r['latest']:<10} {r.get('description', '')}")
-                print(f"{'':10}blocks: {', '.join(r.get('blocks', []))}")
-            if not rows:
-                print(f"no package matches {args.text!r}")
+            _out.table([(f"{r['publisher']}/{r['name']}", r.get("description", ""), r.get("author", ""), r.get("updated", "")[:10],
+                         r["latest"], ", ".join(r.get("blocks", []))) for r in rows],
+                       ["NAME", "DESCRIPTION", "AUTHOR", "DATE", "VERSION", "BLOCKS"])
+            say(f"{len(rows)} package{'s' if len(rows) != 1 else ''} found.")
         elif args.cmd == "init":
             made = scoop.init(args.name, args.folder)
-            print(f"made     {', '.join(made) or 'nothing (the files exist)'}\nnext     edit them, then: scoop build")
+            if not made:
+                say("Nothing to write: scoop.yml, blocks.py and README.md are already here.")
+            else:
+                yml = os.path.abspath(os.path.join(args.folder, "scoop.yml"))
+                if "scoop.yml" in made:
+                    say(f"Wrote to {yml}:\n")
+                    with open(yml) as f:
+                        say(f.read())
+                others = [m for m in made if m != "scoop.yml"]
+                if others:
+                    say(f"Also wrote {', '.join(others)}.")
+                say(_out.dim("Next: write your blocks in blocks.py, then: scoop build"))
         elif args.cmd == "build":
             scoop.build(args.folder)
         elif args.cmd == "upload":
             res = scoop.upload(args.dist, wait=args.wait)
+            say()
+            _out.tally("published", sum(1 for r in res if r.get("ok")), len(res))
             return 0 if all(r.get("ok") for r in res) else 2
         elif args.cmd == "login":
             key = sys.stdin.readline().strip() if args.key_stdin else None
             scoop.login(key, use_gh=False if args.no_gh else None)
         elif args.cmd == "logout":
-            print("logged out" if scoop.logout() else "not logged in")
+            say("Logged out: the saved key is deleted." if scoop.logout() else "Not logged in: there was no saved key.")
         elif args.cmd == "whoami":
             w = scoop.whoami()
-            print(f"{w[0]} (key saved until {time.strftime('%Y-%m-%d', time.localtime(w[1]))})" if w else "not logged in: scoop login")
+            if not w:
+                raise VanillaError("not logged in.", "no key is saved, or it was two weeks old.", "scoop login", at="")
+            say(f"{w[0]} " + _out.dim(f"(key saved until {time.strftime('%Y-%m-%d', time.localtime(w[1]))})"))
     except VanillaError as e:
-        print(e, file=sys.stderr)
+        _out.error(e)
         return 1
     except KeyboardInterrupt:
         return 130
