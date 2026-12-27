@@ -59,8 +59,8 @@ def badge(text, code):
     return _c(code, f"{text}") if colour() else text
 
 
-# pip's bar (rich's colours): pink while it runs, grey for what is left, green when it is done
-PINK, GREY, DONE = "38;5;197", "38;5;237", "38;5;106"
+# the bar: vanilla's yellow while it runs, green when it is done
+RUN, DONE = "38;5;214", "32"
 
 
 def say(s="", err=False):
@@ -86,25 +86,30 @@ def short(n):
 
 
 class Bar:
-    """pip's download bar: ━━━━━━━━━━ 2.8/2.8 kB 1.2 MB/s"""
+    """The same bar as vanilla's training, for bytes:  45%|█████████▏          | 1.3/2.8 kB [00:00<00:00, 25.3 kB/s]"""
 
-    def __init__(self, total, indent="     "):
+    def __init__(self, total, indent="  "):
         self.total, self.indent, self.t0, self.n = total, indent, time.perf_counter(), 0
         self.live = tty() and not quiet
 
     def _line(self, final=False):
-        w = 40
-        full = "━" if unicode_ok() else "#"
-        rest = "━" if unicode_ok() else "-"
+        w = 20
         n = self.total if final else self.n
-        k = int(w * n / max(self.total, 1))
+        frac = n / max(self.total, 1)
+        if unicode_ok():
+            eighths = int(w * 8 * frac)
+            cells = "█" * (eighths // 8) + ("▏▎▍▌▋▊▉"[eighths % 8 - 1] if eighths % 8 else "")
+        else:
+            cells = "#" * int(w * frac)
+        cells = cells.ljust(w)
         t = max(time.perf_counter() - self.t0, 1e-6)
-        rate = f"{size(int(n / t))}/s".replace(" bytes/s", " B/s")
-        done = f"{n / 1000:.1f}/{self.total / 1000:.1f} kB" if self.total >= 1000 else f"{n}/{self.total} bytes"
-        left = 0 if final or not n else (self.total - n) * t / n
-        eta = f"eta {int(left) // 3600}:{int(left) // 60 % 60:02d}:{int(left) % 60:02d}"
-        bar = _c(DONE, full * w) if k >= w else _c(PINK, full * k) + _c(GREY, rest * (w - k))
-        return f"{self.indent}{bar} {green(done)} {red(rate)} {cyan(eta)}"
+        rate = n / t
+        left = (self.total - n) / rate if rate and not final else 0
+        clock = lambda x: f"{int(x) // 60:02d}:{int(x) % 60:02d}"
+        sz = f"{n / 1000:.1f}/{self.total / 1000:.1f} kB" if self.total >= 1000 else f"{n}/{self.total} B"
+        speed = f"{size(int(rate))}/s".replace(" bytes/s", " B/s")
+        bar = _c(DONE if final else RUN, cells)
+        return f"{self.indent}{int(100 * frac):3d}%|{bar}| {sz} [{clock(t)}<{clock(left)}, {speed}]"
 
     def update(self, n):
         self.n = n
