@@ -182,7 +182,6 @@ def build(out, index):
         shutil.rmtree(out)
     shutil.copytree(SITE / "assets", out / "assets")
     shutil.copy(ROOT / "assets" / "vanilla-banner.png", out / "assets" / "vanilla-banner.png")
-    (out / "assets" / "code.css").write_text(HtmlFormatter(style="friendly").get_style_defs(".highlight").replace("background: #f0f0f0;", ""))
     if index:
         shutil.copytree(Path(index) / "pyvanilla", out / "pyvanilla")
     base = (SITE / "templates" / "base.html").read_text(encoding="utf-8")

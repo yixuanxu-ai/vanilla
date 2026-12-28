@@ -1,0 +1,6 @@
+/* code colours, as on https://yixuan.bot.nu/: purple keywords, green strings, orange numbers, grey comments; the rest is ink */
+.highlight .k, .highlight .kn, .highlight .kc, .highlight .kd, .highlight .kr, .highlight .kp, .highlight .ow { color: #8a3ffc; }
+.highlight [class^="s"] { color: #1a7f4b; }
+.highlight .m, .highlight .mi, .highlight .mf, .highlight .mh, .highlight .mo, .highlight .il { color: #b5480f; }
+.highlight .c, .highlight .c1, .highlight .cm, .highlight .ch, .highlight .cs, .highlight .cp, .highlight .gp { color: #6b6b6b; }
+.highlight .err { color: inherit; }
