@@ -140,6 +140,15 @@ class Tensor:
     def _assign(self, other):
         N.check(N.lib.vn_assign(self._h, other._h))
 
+    def _take(self, other):
+        """Take the values of `other` (a Tensor: storage shared until one of them is written; else its bytes)."""
+        if isinstance(other, Tensor):
+            if other.shape != self.shape:
+                raise EngineError(f"cannot take a tensor of shape {other.shape} into one of shape {self.shape}")
+            N.check(N.lib.vn_assign(self._h, other._h))
+        else:
+            self._load(other.tobytes())
+
     def _load(self, raw):
         """Replace the values from little-endian float32 bytes."""
         b = (C.c_char * len(raw)).from_buffer_copy(raw)
@@ -306,9 +315,26 @@ class Parameter(Tensor):
             self._h = h
 
 
+_FILLED = [False]
+
+
+@contextlib.contextmanager
+def _filled_later():
+    """Parameters made inside are zeros, not random: their values come from a file (and the random generator is
+    left as it was)."""
+    prev, _FILLED[0] = _FILLED[0], True
+    try:
+        yield
+    finally:
+        _FILLED[0] = prev
+
+
 def normal_parameter(shape, std, decay=True, round_axis=0):
     p = Parameter.__new__(Parameter)
-    p._set(N.lib.vn_randn(std, N.dims(shape), len(shape), 1))
+    if _FILLED[0]:
+        p._set(N.lib.vn_full(0.0, N.dims(shape), len(shape), 1))
+    else:
+        p._set(N.lib.vn_randn(std, N.dims(shape), len(shape), 1))
     p.decay, p.round_axis = decay, round_axis
     return p
 

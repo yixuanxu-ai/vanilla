@@ -7,6 +7,7 @@
 
 mod detect;
 mod images;
+mod model;
 mod ops;
 mod optim;
 mod plan;
@@ -84,7 +85,7 @@ impl<F: Fn(&Tensor, &[bool]) -> Vec<Option<Tensor>> + Send + Sync> Backward for 
 
 #[no_mangle]
 pub extern "C" fn vn_abi() -> i32 {
-    2
+    3
 }
 
 /// Silence Rust's panic printer: errors are reported through `vn_last_error`.

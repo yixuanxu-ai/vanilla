@@ -15,20 +15,25 @@ vanilla writes these chunks:
 Its header holds the layers, the traced flow, a table of tensors (each with its own CRC-32)
 and, in checkpoints, the training state. Files from vanilla 0.1 (.vnl) are this payload alone.
 
+Reading and writing are done by the engine (vanilla-core, graph::vmdl): every checksum, the decoding and
+encoding of each format, in parallel, straight between the file and the tensors; files are written atomically.
+Each reader checks every byte it uses: vanilla checks its own chunk and the file's structure, the engine checks
+its program when it runs the file.
+
 The program is left out of checkpoints and quantized models (where it would be most of the file:
 the engine keeps its weights in float32), and of models with a layer the engine has no kernel for.
 """
 
+import ctypes as C
 import json
 import os
 import struct
 import tempfile
 import zlib
-from array import array
 
 from . import _native as N
-from .errors import ConfigError, FormatError
-from .tensor import grad_mode
+from .errors import ConfigError, EngineError, FormatError
+from .tensor import Tensor, grad_mode
 
 MAGIC = b"VNL1"
 ENGINE = b"VANILLA\x1a"
@@ -52,56 +57,6 @@ def round_(t, axis, fmt):
     return s
 
 
-def _encode(t, fmt):
-    """(bytes, extra table fields) of a weight in its storage format."""
-    if fmt == "fp16":
-        return struct.pack(f"<{t.size}e", *t._buffer()), {}
-    if fmt == "bf16":
-        raw = t.tobytes()
-        out = bytearray(len(raw) // 2)
-        out[0::2], out[1::2] = raw[2::4], raw[3::4]
-        return bytes(out), {}
-    c = t.detach()
-    scales = list(round_(c, t.round_axis, fmt))
-    inner = 1
-    for d in t.shape[t.round_axis + 1:]:
-        inner *= d
-    n, v = t.shape[t.round_axis], c._buffer()
-    codes = array("b", (round(x / scales[i // inner % n]) if x else 0 for i, x in enumerate(v)))
-    if fmt == "int4":
-        if len(codes) % 2:
-            codes.append(0)
-        codes = bytes((a & 15) | (b & 15) << 4 for a, b in zip(codes[::2], codes[1::2]))
-    return struct.pack(f"<{n}f", *scales) + bytes(codes), {"axis": t.round_axis}
-
-
-def _decode(raw, r):
-    """float32 bytes from a stored tensor."""
-    fmt, size = r["dtype"], 1
-    for d in r["shape"]:
-        size *= d
-    if fmt == "f32":
-        return raw
-    if fmt == "fp16":
-        return struct.pack(f"<{size}f", *struct.unpack(f"<{size}e", raw))
-    if fmt == "bf16":
-        out = bytearray(size * 4)
-        out[2::4], out[3::4] = raw[0::2], raw[1::2]
-        return bytes(out)
-    n, inner = r["shape"][r["axis"]], 1
-    for d in r["shape"][r["axis"] + 1:]:
-        inner *= d
-    scales, body = struct.unpack(f"<{n}f", raw[:4 * n]), raw[4 * n:]
-    if fmt == "int8":
-        codes = memoryview(body).cast("b")
-    elif fmt == "int4":
-        signed = [i - 16 if i > 7 else i for i in range(16)]
-        codes = [signed[v] for b in body for v in (b & 15, b >> 4)][:size]
-    else:
-        raise FormatError(f"unknown tensor type {fmt!r}.", None, "update vanilla: pip install -U pyvanilla")
-    return bytes(array("f", (codes[i] * scales[i // inner % n] for i in range(size))))
-
-
 def _layers(model):
     from .nn.layers import DetectionHead
     rows = []
@@ -115,35 +70,69 @@ def _layers(model):
     return rows
 
 
-def to_bytes(model, training=None):
-    """`training`: {"state": JSON-able dict, "tensors": {name: Tensor or bytes with shape}}"""
-    blobs, table, at = [], [], 0
+CODES = {"f32": 0, "fp16": 1, "bf16": 2, "int8": 3, "int4": 4}
 
-    def put(name, raw, shape, dtype, extra):
-        nonlocal at
-        pad = -at % 64
-        blobs.append(bytes(pad) + raw)
-        at += pad
-        table.append({"name": name, "shape": list(shape), "dtype": dtype, "offset": at, "bytes": len(raw), "crc": zlib.crc32(raw), **extra})
-        at += len(raw)
 
-    q, state = model.quantization, dict(model._state())
-    for name, t in state.items():
-        fmt = q if q and getattr(t, "round_axis", None) is not None else "f32"
-        raw, extra = (t.tobytes(), {}) if fmt == "f32" else _encode(t, fmt)
-        put(name, raw, t.shape, fmt, extra)
-    if training:
-        for name, t in training["tensors"].items():
-            put("train/" + name, t.tobytes(), t.shape, "f32", {})
+def _header_obj(model, training, state):
     from . import __version__
-    header = {"vanilla": __version__,
-              "meta": {"name": model.name, "version": model.version, "task": model.task, "input": list(model.input), "epochs": model.epochs,
-                       "classes": model.class_names, "quantization": q, "history": model.history},
-              "layers": _layers(model), "graph": model._graph, "params": [[n, list(t.shape)] for n, t in state.items()], "tensors": table,
-              "training": training["state"] if training else None}
-    h = json.dumps(header, separators=(",", ":")).encode()
-    start = 12 + len(h)
-    return b"".join([MAGIC, struct.pack("<II", len(h), zlib.crc32(h)), h, bytes(-start % 64), *blobs])
+    q = model.quantization
+    return {"vanilla": __version__,
+            "meta": {"name": model.name, "version": model.version, "task": model.task, "input": list(model.input), "epochs": model.epochs,
+                     "classes": model.class_names, "quantization": q, "history": model.history},
+            "layers": _layers(model), "graph": model._graph, "params": [[n, list(t.shape)] for n, t in state.items()],
+            "training": training["state"] if training else None}
+
+
+class _Writer:
+    """A file put together by the engine: chunks before the model, then the model's tensors."""
+
+    def __init__(self, model, training=None, before=()):
+        self.w = N.lib.vn_writer_new()
+        self.keep = []
+        for tag, payload in before:
+            N.check(N.lib.vn_writer_chunk(self.w, tag, payload, len(payload)))
+        q, state = model.quantization, dict(model._state())
+        for name, t in state.items():
+            fmt = q if q and getattr(t, "round_axis", None) is not None else "f32"
+            if fmt in ("int8", "int4"):
+                c = t.detach()
+                scales = round_(c, t.round_axis, fmt)
+                self._tensor(name, c, fmt, t.round_axis, scales)
+            else:
+                self._tensor(name, t, fmt)
+        if training:
+            for name, t in training["tensors"].items():
+                self._tensor("train/" + name, t, "f32")
+        self.header = json.dumps(_header_obj(model, training, state), separators=(",", ":")).encode()
+
+    def _tensor(self, name, t, fmt, axis=0, scales=None):
+        n = name.encode()
+        self.keep.append(t)
+        N.check(N.lib.vn_writer_tensor(self.w, n, len(n), t._h, CODES[fmt], axis, scales, len(scales) if scales is not None else 0))
+
+    def save(self, path):
+        N.check(N.lib.vn_writer_save(self.w, self.header, os.fsencode(path)))
+
+    def bytes(self):
+        n = N.Z()
+        p = N.lib.vn_writer_bytes(self.w, self.header, C.byref(n))
+        if not p:
+            raise EngineError(N.last_error())
+        try:
+            return C.string_at(p, n.value)
+        finally:
+            N.lib.vn_image_free(p, n.value)
+
+    def __del__(self):
+        if getattr(self, "w", None) and N.lib is not None:
+            N.lib.vn_writer_free(self.w)
+            self.w = None
+
+
+def to_bytes(model, training=None):
+    """vanilla's part of a file alone (the vmdl payload; a whole .vnl file of vanilla 0.1)."""
+    b = _Writer(model, training).bytes()
+    return b[64:]      # one chunk: its payload starts at byte 64
 
 
 def _start(end):
@@ -202,8 +191,8 @@ def _meta(model):
     return out
 
 
-def file_bytes(model, training=None, engine="auto"):
-    """A complete .vn file. engine: include the program ("auto": unless quantized or training)."""
+def _before(model, training, engine):
+    """The chunks before vanilla's: META, and the engine's program unless left out."""
     from . import _plan
     parts = [(b"META", _meta(model))]
     if engine is True or (engine == "auto" and not model.quantization and not training):
@@ -213,7 +202,25 @@ def file_bytes(model, training=None, engine="auto"):
         if program is not None:
             got = chunks(program, "the engine's program")
             parts += [(t, got[t]) for t in PROGRAM]
-    return container(parts + [(b"vmdl", to_bytes(model, training))])
+    return parts
+
+
+def file_bytes(model, training=None, engine="auto"):
+    """A complete .vn file. engine: include the program ("auto": unless quantized or training)."""
+    return _Writer(model, training, _before(model, training, engine)).bytes()
+
+
+def save_many(model, paths, training=None, engine="auto"):
+    """Write the file to every path, each atomically; encoded once."""
+    for p in paths:
+        check_path(p)
+    w = _Writer(model, training, _before(model, training, engine))
+    first = os.fspath(paths[0])
+    os.makedirs(os.path.dirname(os.path.abspath(first)), exist_ok=True)
+    w.save(first)
+    for p in paths[1:]:
+        with open(first, "rb") as f:
+            write_atomic(p, f.read())
 
 
 def write_atomic(path, data):
@@ -247,93 +254,126 @@ def check_path(path):
 
 def save(model, path, training=None, engine="auto"):
     check_path(path)
-    write_atomic(path, file_bytes(model, training, engine))
+    save_many(model, [path], training, engine)
 
 
-def _payload(data, name):
-    """vanilla's part of a file: the vmdl chunk of a .vn, or a whole .vnl from vanilla 0.1."""
-    if data[:8] == ENGINE:
-        c = chunks(data, name)
-        if b"vmdl" not in c:
-            raise FormatError(f"{name} is an engine graph without a vanilla model in it.", "it was written by vanilla-core itself (or model.export_engine), so it has no layers to train.",
-                              "load the model's own file, written by model.save().")
-        return c[b"vmdl"]
-    return data
+def _fail(name, msg):
+    """The engine's reason a file was refused, as vanilla says it."""
+    if "without a vanilla model" in msg:
+        return FormatError(f"{name} is an engine graph without a vanilla model in it.", "it was written by vanilla-core itself (or model.export_engine), so it has no layers to train.",
+                           "load the model's own file, written by model.save().")
+    if "not a vanilla model" in msg or "not a .vn model file" in msg:
+        return FormatError(f"{name} is not a vanilla model.", None, "pass a .vn file written by model.save().")
+    if "is not supported" in msg:
+        return FormatError(f"{name} is a .vn file of a newer format.", msg, "update vanilla: pip install -U pyvanilla")
+    if "(os error" in msg:
+        return FormatError(f"cannot read {name!r}.", msg.split(" (os error")[0], "check the path.")
+    return FormatError(f"{name} is damaged.", msg, "copy or download it again, or use an earlier checkpoint.")
 
 
-def _header(data, name):
-    if data[:4] != MAGIC or len(data) < 12:
-        raise FormatError(f"{name} is not a vanilla model.", None, "pass a .vn file written by model.save().")
-    n, crc = struct.unpack("<II", data[4:12])
-    h = data[12:12 + n]
-    if len(h) != n or zlib.crc32(h) != crc:
-        raise FormatError(f"{name} is damaged.", "its header does not match its checksum.", "copy or download it again, or use an earlier checkpoint.")
-    start = 12 + n
-    return json.loads(h), start + -start % 64
+def _open(path=None, data=None, name=None):
+    """(header, [(name, Tensor)]) of a model file, read and checked by the engine."""
+    m = N.lib.vn_model_read(os.fsencode(path) if path is not None else None, data, len(data) if data is not None else 0)
+    if not m:
+        raise _fail(name if name is not None else os.fspath(path), N.last_error()) from None
+    try:
+        n = N.Z()
+        header = json.loads(C.string_at(N.lib.vn_model_header(m, C.byref(n)), n.value))
+        out = []
+        for i in range(N.lib.vn_model_count(m)):
+            k = C.string_at(N.lib.vn_model_name(m, i, C.byref(n)), n.value).decode()
+            out.append((k, Tensor._wrap(N.lib.vn_model_take(m, i))))
+        return header, out
+    finally:
+        N.lib.vn_model_free(m)
 
 
-def from_bytes(data, name):
+def _model(header, tensors, name):
     from .model import LoadedModel
-    data = _payload(data, name)
-    header, base = _header(data, name)
-    model = LoadedModel(header)
+    from .tensor import _filled_later
+    with _filled_later():
+        model = LoadedModel(header)
     state, train = dict(model._state()), {}
-    for r in header["tensors"]:
-        raw = data[base + r["offset"]:base + r["offset"] + r["bytes"]]
-        if len(raw) != r["bytes"] or zlib.crc32(raw) != r["crc"]:
-            raise FormatError(f"{name} is damaged.", f"the data of {r['name']} does not match its checksum.", "copy or download it again, or use an earlier checkpoint.")
-        if r["name"].startswith("train/"):
-            train[r["name"][6:]] = Raw(raw, tuple(r["shape"]))
+    for k, t in tensors:
+        if k.startswith("train/"):
+            train[k[6:]] = t
             continue
-        t = state.pop(r["name"], None)
-        if t is None or t.shape != tuple(r["shape"]):
-            raise FormatError(f"{name}: tensor {r['name']} does not fit the model in the file.")
-        t._load(_decode(raw, r))
+        dst = state.pop(k, None)
+        if dst is None or dst.shape != t.shape:
+            raise FormatError(f"{name}: tensor {k} does not fit the model in the file.")
+        dst._take(t)
     if state:
         raise FormatError(f"{name} has no data for {', '.join(list(state)[:3])}.")
     if header["training"]:
         # the averaged weights are the model itself, so they are stored only once
         for n, t in model._state():
-            train.setdefault(f"ema/{n}", Raw(t.tobytes(), t.shape))
+            train.setdefault(f"ema/{n}", t.detach())
         model._resume = {"state": header["training"], "tensors": train}
     return model
 
 
-class Raw:
-    """Tensor bytes kept as they came from the file."""
-
-    def __init__(self, raw, shape):
-        self.raw, self.shape = raw, shape
-
-    def tobytes(self):
-        return self.raw
-
-
-def _read(path):
-    try:
-        with open(path, "rb") as f:
-            return f.read()
-    except OSError as e:
-        raise FormatError(f"cannot read {str(path)!r}.", e.strerror, "check the path.") from None
+def from_bytes(data, name):
+    with grad_mode(False):
+        return _model(*_open(data=bytes(data), name=name), name)
 
 
 def load(path):
     """Read a model written by model.save() or by training."""
+    name = os.fspath(path)
+    if not os.path.isfile(name):
+        raise FormatError(f"cannot read {name!r}.", "there is no such file." if not os.path.exists(name) else "it is not a file.", "check the path.")
     with grad_mode(False):
-        return from_bytes(_read(path), os.fspath(path))
+        return _model(*_open(path=name), name)
+
+
+def _peek(path):
+    """(chunk tags, vanilla's header) of a .vn file, reading only the file's headers."""
+    name = os.fspath(path)
+    try:
+        f = open(name, "rb")
+    except OSError as e:
+        raise FormatError(f"cannot read {name!r}.", e.strerror, "check the path.") from None
+    with f:
+        size = os.fstat(f.fileno()).st_size
+        first = f.read(32)
+        tags, at = [], 0
+        if first[:8] == ENGINE:
+            if len(first) < 32 or zlib.crc32(first[:28]) != struct.unpack("<I", first[28:32])[0]:
+                raise _fail(name, "header checksum mismatch")
+            n, at = struct.unpack("<I", first[12:16])[0], 32
+            vm = None
+            for _ in range(n):
+                at = _start(at)
+                f.seek(at)
+                h = f.read(24)
+                if len(h) < 24:
+                    raise _fail(name, "it ends inside a chunk")
+                size_ = struct.unpack("<Q", h[8:16])[0]
+                tags.append(h[:4])
+                if h[:4] == b"vmdl":
+                    vm = at + 24
+                at += 24 + size_
+            if vm is None:
+                raise _fail(name, "an engine graph without a vanilla model")
+            at = vm
+        f.seek(at)
+        pre = f.read(12)
+        if pre[:4] != MAGIC or len(pre) < 12:
+            raise _fail(name, "not a vanilla model")
+        n, crc = struct.unpack("<II", pre[4:12])
+        h = f.read(n)
+        if len(h) != n or zlib.crc32(h) != crc:
+            raise _fail(name, "its header does not match its checksum")
+        return tags, json.loads(h), size
 
 
 def inspect_model(path):
     """Metadata, size and training state of a .vn file, without loading its weights."""
-    data = _read(path)
-    size = len(data)
-    c = chunks(data, os.fspath(path)) if data[:8] == ENGINE else {}
-    data = _payload(data, os.fspath(path))
-    h, _ = _header(data, os.fspath(path))
+    tags, h, size = _peek(path)
     t = h["training"]
     n = sum(_size(s) for p, s in h["params"] if not p.endswith(("running_mean", "running_var")))
     return {**{k: v for k, v in h["meta"].items() if k != "history"}, "parameters": n, "bytes": size, "vanilla": h["vanilla"],
-            "epochs_trained": len(h["meta"]["history"]), "engine": b"PROG" in c, "training": {k: t[k] for k in ("epoch", "batch", "step", "epochs", "finished")} if t else None}
+            "epochs_trained": len(h["meta"]["history"]), "engine": b"PROG" in tags, "training": {k: t[k] for k in ("epoch", "batch", "step", "epochs", "finished")} if t else None}
 
 
 def _size(shape):

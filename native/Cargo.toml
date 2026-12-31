@@ -11,7 +11,7 @@ name = "vanilla_native"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-vanilla-core = { git = "https://github.com/yixuanxu-ai/vanilla-core", rev = "2f2e3fefcda1930c8544d976d36e6d2e8aa0dda1" }
+vanilla-core = { git = "https://github.com/yixuanxu-ai/vanilla-core", rev = "a75dee74d34114386def46df926517ff0c9700f1" }
 # JPEG and PNG codecs, linked statically: nothing for the user to install.
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 

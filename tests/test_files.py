@@ -57,20 +57,25 @@ def test_save_load_without_the_class(tmp_path, deform):
 
 
 def test_damage_is_found(tmp_path):
+    """Every flipped bit is caught by whichever reader uses those bytes: vanilla (its own chunk and the file's
+    structure) or the engine (its program). No damaged file gives a result."""
     Small().save(tmp_path / "m.vn")
     raw = bytearray((tmp_path / "m.vn").read_bytes())
     r = random.Random(0)
-    caught = 0
-    for _ in range(60):
+    by_vanilla = 0
+    # every 7th byte (each field of every header, and every chunk), at a random bit
+    for i in range(0, len(raw), 7):
         bad = bytearray(raw)
-        i = r.randrange(len(bad))
         bad[i] ^= 1 << r.randrange(8)
         (tmp_path / "b.vn").write_bytes(bad)
         try:
             vanilla.load(tmp_path / "b.vn")
         except vanilla.FormatError:
-            caught += 1
-    assert caught >= 56                  # the rest hit the zero filler between chunks
+            by_vanilla += 1
+            continue
+        with pytest.raises(vanilla.EngineError):
+            engine_run(tmp_path / "b.vn", vanilla.randn(1, 3, 64, 64))
+    assert by_vanilla > len(raw) // 28
     for n in (0, 3, 11, 200, len(raw) // 2, len(raw) - 1):
         (tmp_path / "b.vn").write_bytes(raw[:n])
         with pytest.raises(vanilla.FormatError):

@@ -149,7 +149,7 @@ checksum = "3a219298ac11a56ea9a6d2120044824d6f01aeb034955e7af7bc16858527deea"
 [[package]]
 name = "vanilla-core"
 version = "0.1.0"
-source = "git+https://github.com/yixuanxu-ai/vanilla-core?rev=2f2e3fefcda1930c8544d976d36e6d2e8aa0dda1#2f2e3fefcda1930c8544d976d36e6d2e8aa0dda1"
+source = "git+https://github.com/yixuanxu-ai/vanilla-core?rev=a75dee74d34114386def46df926517ff0c9700f1#a75dee74d34114386def46df926517ff0c9700f1"
 
 [[package]]
 name = "vanilla-native"

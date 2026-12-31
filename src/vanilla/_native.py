@@ -40,12 +40,16 @@ _SIGNATURES = {
     "vn_batch": (I, [PH, Z, Z, Z, PF, H]),
     "vn_plan_new": (H, [S, S, PH, Z]), "vn_plan_free": (None, [H]), "vn_plan_run": (I, [H, H, PH, Z]),
     "vn_plan_save": (I, [S, S, PH, Z, S]), "vn_plan_bytes": (H, [S, S, PH, Z, PZ]), "vn_engine_load": (H, [S]),
+    "vn_model_read": (H, [S, H, Z]), "vn_model_free": (None, [H]), "vn_model_header": (H, [H, PZ]),
+    "vn_model_count": (Z, [H]), "vn_model_name": (H, [H, Z, PZ]), "vn_model_take": (H, [H, Z]),
+    "vn_writer_new": (H, []), "vn_writer_free": (None, [H]), "vn_writer_chunk": (I, [H, S, H, Z]),
+    "vn_writer_tensor": (I, [H, S, Z, H, I, Z, PF, Z]), "vn_writer_save": (I, [H, S, S]), "vn_writer_bytes": (H, [H, S, PZ]),
 }
 for _n, (_r, _a) in _SIGNATURES.items():
     _f = getattr(lib, _n)
     _f.restype, _f.argtypes = _r, _a
 
-if lib.vn_abi() != 2:
+if lib.vn_abi() != 3:
     raise EngineError("the engine library does not match this version of vanilla.", None, "pip install --force-reinstall pyvanilla")
 
 _t = os.environ.get("VANILLA_THREADS", "0")

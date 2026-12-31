@@ -204,16 +204,17 @@ class Weights:
         return out
 
     def restore(self, saved, optimizer_too):
+        # the file's tensors are taken over (no copy until one is written)
         for n, t in self.state.items():
-            t._load(saved[f"raw/{n}"].tobytes())
-            self.avg[n]._load(saved[f"ema/{n}"].tobytes())
+            t._take(saved[f"raw/{n}"])
+            self.avg[n]._take(saved[f"ema/{n}"])
         if optimizer_too:
             for n, m in zip(self.names, self.m):
                 if f"m/{n}" in saved:
-                    m._load(saved[f"m/{n}"].tobytes())
+                    m._take(saved[f"m/{n}"])
             for n, v in zip(self.names, self.v):
                 if f"v/{n}" in saved:
-                    v._load(saved[f"v/{n}"].tobytes())
+                    v._take(saved[f"v/{n}"])
 
 
 # ---------------------------------------------------------------------------
@@ -549,9 +550,8 @@ def run(model, train, validation, epochs, device, checkpoints, batch_size, learn
             if not qat:
                 snap["tensors"] = {k: t for k, t in snap["tensors"].items() if not k.startswith("ema/")}
             with w.averaged():
-                blob = vnl.file_bytes(model, snap, engine=False)
-            for n in name if isinstance(name, list) else [name]:
-                vnl.write_atomic(os.path.join(checkpoints, n + ".vn"), blob)
+                # encoded and checksummed once, written atomically to each name, from the tensors' own memory
+                vnl.save_many(model, [os.path.join(checkpoints, n + ".vn") for n in (name if isinstance(name, list) else [name])], snap, engine=False)
 
     interrupted = False
     try:
