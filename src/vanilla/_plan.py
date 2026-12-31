@@ -146,6 +146,8 @@ def _spec(model, tensors=None):
             if k in ("Conv2D", "GroupConv2D", "DepthwiseConv2D"):
                 emit("conv", [x, part("weight")] + ([part("bias")] if b.use_bias else []),
                      attrs=join([*b.stride, *b.dilation, b.groups, *b.pads(*xs[0].shape[2:])]))
+            elif k == "TransposedConv2D":
+                emit("convt", [x, part("weight")] + ([part("bias")] if b.use_bias else []), attrs=join([*b.stride, *b.dilation, *b.pads(0, 0)]))
             elif k == "BatchNorm":
                 emit("bn", [x, *map(part, ("weight", "bias", "running_mean", "running_var"))], attrs=repr(b.eps))
             elif k in acts:

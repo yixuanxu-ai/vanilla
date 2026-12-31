@@ -31,6 +31,14 @@ fn graph(spec: &str, weights: Vec<(String, vanilla_core::Tensor)>) -> Result<Gra
                 let a = ints()?;
                 Op::Conv { strides: us(&a[0..2]), dilations: us(&a[2..4]), groups: a[4] as usize, pads: us(&a[5..9]), act: Act::None }
             }
+            "convt" => {
+                // strides, dilations, crop top/left/bottom/right (negative: bias-only rows/columns added)
+                let a = ints()?;
+                if a.len() != 8 {
+                    return Err(format!("bad convt attributes in {line:?}"));
+                }
+                Op::ConvTranspose { strides: us(&a[0..2]), dilations: us(&a[2..4]), crop: a[4..8].to_vec(), act: Act::None }
+            }
             "bn" => Op::BatchNorm { eps: f[4].parse().map_err(|_| "bad eps")? },
             "relu" => Op::Relu,
             "relu6" => Op::Clip { min: 0.0, max: 6.0 },
