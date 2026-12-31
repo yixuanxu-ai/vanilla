@@ -58,12 +58,13 @@ ALLOWED_DUNDERS = {"__init__", "__name__", "__doc__", "__call__", "__repr__", "_
 RESERVED = {"Block", "Sequential", "nn", "pull", "build", "upload", "login", "logout", "whoami", "get", "installed", "remove", "search",
             "init", "Package", "BlocksError", "ScoopError", "update", "outdated", "rate"}
 FIELDS = {"name", "version", "ver", "description", "author", "whitepaper", "repo", "source", "license", "readme", "keywords", "homepage",
-          "vanilla", "logo", "images"}
+          "vanilla", "logo", "images", "thumbnails"}
 # the package's pictures (its logo and the screenshots on its page) travel beside the .blk, not in it: a package stays source code,
 # and every vanilla reads every package
-MEDIA = {"logo", "images"}
+MEDIA = {"logo", "images", "thumbnails", "thumbnail_folder"}
 MAX_IMAGE = 512 << 10                      # 512 KiB per picture
 MAX_IMAGES = 6
+FOLDER = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_-]*(?:/[A-Za-z0-9_][A-Za-z0-9_-]*)*/?")
 PICTURE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_-]*(?:/[A-Za-z0-9_][A-Za-z0-9_-]*)*\.(?:png|jpg|jpeg|webp)", re.I)
 DATE = (1980, 1, 1, 0, 0, 0)
 
@@ -187,10 +188,16 @@ def metadata(fields):
         raise PackageError(f"vanilla: {f['vanilla']!r} is not a requirement.", None, "for example  vanilla: >=0.3")
     if "logo" in f and not isinstance(f["logo"], str):
         raise PackageError("blocks.yml: 'logo' must be one picture, not a list.")
-    imgs = f.get("images", [])
+    if "images" in f and "thumbnails" in f:
+        raise PackageError("blocks.yml has both `thumbnails` and `images`.", "they are the same field.", "keep one.")
+    imgs = f.pop("thumbnails", f.get("images", []))
+    f.pop("images", None)
+    if isinstance(imgs, str) and not PICTURE.fullmatch(imgs) and FOLDER.fullmatch(imgs):
+        f["thumbnail_folder"] = imgs.rstrip("/")         # a folder: every picture in it, in name order (blocks build lists them)
+        imgs = []
     f["images"] = [imgs] if isinstance(imgs, str) else list(imgs)
     if len(f["images"]) > MAX_IMAGES:
-        raise PackageError(f"blocks.yml lists {len(f['images'])} images; at most {MAX_IMAGES}.")
+        raise PackageError(f"blocks.yml lists {len(f['images'])} thumbnails; at most {MAX_IMAGES}.")
     for pic in ([f["logo"]] if f.get("logo") else []) + f["images"]:
         if not PICTURE.fullmatch(pic):
             raise PackageError(f"{pic!r} is not a picture inside the package folder.", "pictures are .png, .jpg or .webp files, as paths like logo.png or "

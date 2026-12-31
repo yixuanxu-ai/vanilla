@@ -1,4 +1,4 @@
-"""blocks: vanilla's package manager for blocks (layers), with a registry at https://yixuanxu-ai.github.io/blocks/.
+"""blocks: vanilla's package manager for blocks (layers), with a registry at https://blocks.yixuan.bot.nu/.
 
 Make a package:
 
@@ -17,8 +17,8 @@ then `blocks build` and `blocks upload dist/`. Use one:
 import getpass
 import json
 import os
+import platform
 import shutil
-import subprocess
 import sys
 import time
 
@@ -30,10 +30,10 @@ from . import _net, _out, _blk, _store, nn
 from ._out import say
 from ._store import Package
 
-__all__ = ["nn", "pull", "get", "installed", "outdated", "update", "rate", "remove", "search", "init", "build", "upload", "login", "logout", "whoami",
+__all__ = ["nn", "pull", "get", "installed", "outdated", "update", "rate", "signup", "remove", "search", "init", "build", "upload", "login", "logout", "whoami",
            "Package"]
 
-KEY_URL = "https://github.com/settings/tokens/new?scopes=gist,public_repo&description=blocks"
+KEY_URL = "https://blocks.yixuan.bot.nu/account.html#keys"
 
 
 @contextlib.contextmanager
@@ -152,23 +152,11 @@ def _pull(spec):
         say(f"Collecting {pub}/{name}@{ver}")
         say(f"  Downloading {os.path.basename(rec['file'])} ({_out.size(rec['size'])})")
         bar = _out.Bar(rec["size"])
-        data = None
-        # the registry's copy on GitHub's releases counts downloads (the registry's top and trending lists); the checksum below is
-        # what makes any copy safe, so the website's copy is the fallback
-        dl = rec.get("download") or ""
-        if dl.startswith(f"https://github.com/{_net.repo()}/releases/download/"):
-            try:
-                data = _net.fetch(dl, limit=_blk.MAX_PACKAGE, progress=bar.update)
-            except _net.NetError:
-                data = None
-            if data is not None and (len(data) != rec["size"] or _blk.sha256(data) != rec["sha256"]):
-                data = None
-        if data is None:
-            data = _net.fetch(_net.registry() + rec["file"], limit=_blk.MAX_PACKAGE, progress=bar.update)
+        data = _net.fetch(_net.registry() + rec["file"], limit=_blk.MAX_PACKAGE, progress=bar.update)
         bar.close()
         if len(data) != rec["size"] or _blk.sha256(data) != rec["sha256"]:
             raise FormatError(f"the download of {pub}/{name}@{ver} does not match the registry's checksum.", "it was damaged or changed on the way.",
-                              "try again; if it keeps failing, open an issue at github.com/" + _net.repo())
+                              "try again; if it keeps failing, tell the registry: https://github.com/yixuanxu-ai/blocks/issues")
         say(f"  Verifying sha256 {dim_ok()}")
     try:
         checked = _blk.unpack(data)[0]
@@ -250,7 +238,7 @@ def search(text=""):
 
 
 # -- making packages --------------------------------------------------------------------------------------------------------------
-_YML = """# blocks.yml: what `blocks build` puts in the package. https://yixuanxu-ai.github.io/blocks/help.html
+_YML = """# blocks.yml: what `blocks build` puts in the package. https://blocks.yixuan.bot.nu/help.html
 name: {name}
 version: 0.1.0
 description: A convolution, batch normalisation and SiLU in one block.
@@ -260,8 +248,8 @@ license: MIT
 repo: https://github.com/you/{name}
 # whitepaper: https://arxiv.org/abs/...
 # keywords: [conv, detection]
-# logo: logo.png            # shown beside the package in the registry's lists (PNG, JPEG or WebP, square, at most 512 KiB)
-# images: [media/diagram.png, media/results.png]   # up to 6 pictures for the package's page
+# logo: logo.png            # the package's icon in the registry's lists (PNG, JPEG or WebP, square, at most 512 KiB)
+# thumbnails: media/        # a folder of up to 6 pictures for the package's page (or a list: [a.png, b.png])
 """
 
 _BLOCKS = '''import vanilla.blocks as blocks
@@ -334,6 +322,21 @@ def _read_project(path):
     readme = meta.get("readme")
     if readme and not os.path.isfile(os.path.join(root, readme)):
         raise ConfigError(f"readme {readme} does not exist.")
+    # thumbnails: a folder means every picture in it, in name order
+    folder = meta.pop("thumbnail_folder", None)
+    if folder:
+        d = os.path.realpath(os.path.join(root, *folder.split("/")))
+        if not d.startswith(root + os.sep) or not os.path.isdir(d):
+            raise ConfigError(f"thumbnails: {folder} is not a folder in the package.", f"blocks.yml names it; looked in {root}.")
+        pics = sorted(n for n in os.listdir(d) if n.lower().endswith((".png", ".jpg", ".jpeg", ".webp")) and not n.startswith("."))
+        if not pics:
+            raise ConfigError(f"thumbnails: {folder} has no .png, .jpg or .webp pictures.")
+        if len(pics) > _blk.MAX_IMAGES:
+            raise ConfigError(f"thumbnails: {folder} has {len(pics)} pictures; at most {_blk.MAX_IMAGES}.", None, "keep the best ones in the folder.")
+        meta["images"] = [f"{folder}/{n}" for n in pics]
+        for rel in meta["images"]:
+            if not _blk.PICTURE.fullmatch(rel):
+                raise ConfigError(f"{rel}: picture names are letters, digits, _ and -, with .png, .jpg or .webp.")
     # the logo and the pictures for the package's page, checked now as the registry will check them
     media = {}
     for name, rel in _blk.media_names(meta).items():
@@ -410,46 +413,58 @@ def _build(path):
     return out
 
 
-# -- the login ------------------------------------------------------------------------------------------------------------------
+# -- accounts -------------------------------------------------------------------------------------------------------------------
 def _check_key(key):
-    user, headers = _net.github("GET", "/user", key)
-    scopes = headers.get("X-OAuth-Scopes") or headers.get("x-oauth-scopes")
-    if scopes is not None:
-        have = {s.strip() for s in scopes.split(",")}
-        missing = [s for s in ("gist", "public_repo") if s not in have and not (s == "public_repo" and "repo" in have)]
-        if missing:
-            raise ConfigError(f"the key lacks the {' and '.join(missing)} permission.", "blocks upload stores the package in a gist and asks the "
-                              "registry to publish it with an issue.", f"make a key with both: {KEY_URL}")
-    return user["login"].lower()
+    """The account a key belongs to."""
+    return _net.call("GET", "me", key)["name"]
 
 
-def login(key=None, use_gh=None):
-    """Save a GitHub key (an API key) for uploads. It is forgotten after two weeks. Returns the user name."""
-    if key is None:
-        gh = shutil.which("gh")
-        if gh and use_gh is not False:
-            try:
-                token = subprocess.run([gh, "auth", "token"], capture_output=True, text=True, timeout=20).stdout.strip()
-            except (OSError, subprocess.SubprocessError):
-                token = ""
-            if token and (use_gh or (sys.stdin.isatty() and input("Use your GitHub CLI login? [Y/n] ").strip().lower() in ("", "y", "yes"))):
-                key = token
-        if key is None:
-            if not sys.stdin.isatty():
-                raise ConfigError("no key was given.", "blocks login asks for it in a terminal.", "set BLOCKS_API_KEY, or pipe it: blocks login --key-stdin")
-            print(f"Accounts are GitHub accounts. Make a key with the gist and public_repo scopes:\n  {KEY_URL}")
-            key = getpass.getpass("API key: ").strip()
-    if not key:
-        raise ConfigError("the key is empty.")
-    user = _check_key(key)
+def _prompt(what, secret=False):
+    if not sys.stdin.isatty():
+        raise ConfigError(f"no {what} was given.", f"blocks asks for it in a terminal.", "set BLOCKS_API_KEY, or pipe a key: blocks login --key-stdin")
+    return (getpass.getpass(f"{what}: ") if secret else input(f"{what}: ")).strip()
+
+
+def _save(user, key, verb="Logged in"):
     expires = _store.save_key(user, key)
-    say(f"Logged in as {_out.bold(user)} on https://github.com.")
+    say(f"{verb} as {_out.bold(user)} on {_net.registry()}")
     say(_out.dim(f"The key is saved for your user until {time.strftime('%Y-%m-%d', time.localtime(expires))} (two weeks)."))
     return user
 
 
+def login(key=None, name=None, password=None):
+    """Log in to the registry: with your name and password (asked for in a terminal), or with an API key from your account page.
+    Saves a key, forgotten after two weeks. Returns your name."""
+    if key is None:
+        name = name or _prompt("Name")
+        password = password if password is not None else _prompt("Password", secret=True)
+        r = _net.call("POST", "login", None, {"name": name, "password": password, "want": "key", "label": f"blocks login ({platform.node()[:30]})"})
+        return _save(r["name"], r["key"])
+    key = key.strip()
+    if not key:
+        raise ConfigError("the key is empty.")
+    return _save(_check_key(key), key)
+
+
+def signup(name=None, password=None):
+    """Make a registry account (a name and a password; no email) and log in with it. Returns the name."""
+    name = name or _prompt("Name (lower case letters, digits and dashes; part of every package's name)")
+    if password is None:
+        password = _prompt("Password (at least 8 characters)", secret=True)
+        if sys.stdin.isatty() and _prompt("Password again", secret=True) != password:
+            raise ConfigError("the two passwords differ.")
+    r = _net.call("POST", "signup", None, {"name": name, "password": password, "want": "key"})
+    return _save(r["name"], r["key"], "Signed up and logged in")
+
+
 def logout():
-    """Forget the saved key."""
+    """Forget the saved key (and revoke it on the registry, if it can be reached)."""
+    k = _store.saved_key()
+    if k not in (None, "expired"):
+        try:
+            _net.call("POST", "logout", k[1])
+        except _net.NetError:
+            pass
     return _store.forget_key()
 
 
@@ -468,37 +483,21 @@ def _key():
         _out.warn("the saved key was two weeks old and has been forgotten: log in again.")
     if k in (None, "expired"):
         if not sys.stdin.isatty():
-            raise ConfigError("you are not logged in.", "uploads need a GitHub key.", "blocks login, or set BLOCKS_API_KEY")
+            raise ConfigError("you are not logged in.", "uploads and ratings need an account.", "blocks login, or set BLOCKS_API_KEY")
         login()
         k = _store.saved_key()
     return k[0], k[1]
 
 
 # -- uploading --------------------------------------------------------------------------------------------------------------------
-MARK = "<!-- blocks:upload -->"
-RESULT = "<!-- blocks:result "
-OLD_RESULT = "<!-- scoop:result "      # what the registry answers with, so that vanilla 0.3 understands it too
-
-
-def upload(dist="dist", wait=300, quiet=False, org=None):
-    """Publish every .blk in `dist` (a folder or one file) under your GitHub name, or under the GitHub organization `org` (you must be
-    a public member of it). Its pictures (dist/<name>-<version>.media/) go with it. Waits up to `wait` seconds for the registry."""
+def upload(dist="dist", quiet=False, org=None, wait=None):
+    """Publish every .blk in `dist` (a folder or one file) under your name, or under the organization `org` (you must be one of its
+    members). Its pictures (dist/<name>-<version>.media/) go with it. Returns one result per file: {"ok": True, "url": ...}."""
     with _quiet(quiet):
-        return _upload(dist, wait, org)
+        return _upload(dist, org)
 
 
-def _org_member(org, user, key):
-    """Is `user` a public member of the GitHub organization `org`? (What the registry checks; public, so it can.)"""
-    try:
-        _net.github("GET", f"/orgs/{org}/public_members/{user}", key)
-        return True
-    except _net.NetError as e:
-        if e.status == 404:
-            return False
-        raise
-
-
-def _upload(dist, wait, org=None):
+def _upload(dist, org=None):
     import base64
     if os.path.isdir(dist):
         files = sorted(os.path.join(dist, f) for f in os.listdir(dist) if f.endswith((".blk", ".sop")))
@@ -517,7 +516,7 @@ def _upload(dist, wait, org=None):
         except _blk.PackageError as e:
             raise ConfigError(f"{p}: {e.message}", e.why, e.fix) from None
         media = {}
-        pics = p[: -len(".blk")] + ".media" if p.endswith(".blk") else p[: -len(".sop")] + ".media"
+        pics = p.rsplit(".", 1)[0] + ".media"
         if os.path.isdir(pics):
             for n in sorted(os.listdir(pics)):
                 with open(os.path.join(pics, n), "rb") as f:
@@ -528,14 +527,9 @@ def _upload(dist, wait, org=None):
                     raise _blk_error(e) from None
         checked.append((p, data, info, media))
     user, key = _key()
-    publisher = user
-    if org:
-        publisher = str(org).lower()
-        if not _blk.PUBLISHER.fullmatch(publisher):
-            raise ConfigError(f"{org!r} is not a GitHub organization name.")
-        if not _org_member(publisher, user, key):
-            raise ConfigError(f"{user} is not a public member of {publisher}.", "the registry publishes under an organization only for its public members.",
-                              f"make your membership public at https://github.com/orgs/{publisher}/people, then upload again.")
+    publisher = str(org).lower() if org else user
+    if not _blk.PUBLISHER.fullmatch(publisher):
+        raise ConfigError(f"{org!r} is not an organization name.")
     say(f"Uploading distributions to {_net.registry()} as {_out.bold(publisher)}" + (f" ({user})" if publisher != user else ""))
     results = []
     for p, data, info, media in checked:
@@ -543,78 +537,32 @@ def _upload(dist, wait, org=None):
         meta = _versions(publisher, info["name"])
         if meta and info["version"] in meta.get("versions", {}):
             raise ConfigError(f"{spec} is already published.", "a published version never changes.", "raise version in blocks.yml and build again.")
-        say(f"Uploading {os.path.basename(p)}")
-        bar = _out.Bar(len(data))
-        stem = f"{info['name']}-{info['version']}"
-        gfiles = {f"{stem}.blk.b64": {"content": base64.b64encode(data).decode()}}
-        gfiles.update({f"{stem}.{n}.b64": {"content": base64.b64encode(b).decode()} for n, b in media.items()})
-        gist, _ = _net.github("POST", "/gists", key, {"description": f"blocks upload {spec} (deleted once published)", "public": False, "files": gfiles})
-        bar.n = len(data)
+        say(f"Uploading {os.path.basename(p)}" + (f" and {len(media)} picture{'s' if len(media) != 1 else ''}" if media else ""))
+        size = len(data) + sum(len(b) for b in media.values())
+        bar = _out.Bar(size)
+        res = _net.call("POST", "upload", key, {"publisher": publisher, "package": base64.b64encode(data).decode(),
+                                                 "media": [{"file": n, "data": base64.b64encode(b).decode()} for n, b in media.items()]}, timeout=120)
+        bar.n = size
         bar.close()
-        body = {"blocks": 1, "package": info["name"], "version": info["version"], "sha256": _blk.sha256(data), "size": len(data), "gist": gist["id"],
-                "media": [{"file": n, "sha256": _blk.sha256(b), "size": len(b)} for n, b in media.items()]}
-        issue, _ = _net.github("POST", f"/repos/{_net.repo()}/issues", key, {
-            "title": f"publish {spec}",
-            "body": f"{MARK}\n`blocks upload` asks the registry to publish **{spec}**. The registry's workflow checks it and answers here.\n\n"
-                    f"```json\n{json.dumps(body)}\n```\n"})
-        say(f"  Waiting for the registry's checks {_out.dim('(' + issue['html_url'] + ')')}")
-        results.append(_wait(issue["number"], key, gist["id"], spec, wait))
+        say(f"  Checks passed {dim_ok()}")
+        say(_out.green(f"+ {spec}"))
+        say(f"View at:\n{res['url']}")
+        results.append(res)
     return results
 
 
-RATE_MARK, RATED = "<!-- blocks:rate -->", "<!-- blocks:rated "
-
-
-def rate(spec, stars, review="", wait=120, quiet=False):
-    """Rate a package on the registry: 1 to 5 stars, with an optional review (at most 1000 characters). One rating per GitHub account
-    and package: a new one replaces yours, and 0 stars takes it back. Publishers do not rate their own packages."""
+def rate(spec, stars, review="", quiet=False):
+    """Rate a package: 1 to 5 stars, with an optional review (at most 1000 characters). One rating per account and package: a new one
+    replaces yours, and 0 stars takes it back. Publishers do not rate their own packages."""
     with _quiet(quiet):
         pub, name, _ = _store.split_spec(spec)
         if not isinstance(stars, int) or not 0 <= stars <= 5:
             raise ConfigError(f"{stars!r} is not a rating.", "ratings are 1 to 5 stars; 0 takes yours back.")
         if len(review) > 1000:
             raise ConfigError(f"the review is {len(review)} characters; at most 1000.")
-        if _versions(pub, name) is None:
-            raise ConfigError(f"the registry has no package {pub}/{name}.")
         user, key = _key()
-        body = f"{RATE_MARK}\nstars: {stars}\nreview:\n{review}\n"
-        issue, _ = _net.github("POST", f"/repos/{_net.repo()}/issues", key, {"title": f"rate {pub}/{name}", "body": body})
-        say(f"Rating {pub}/{name} as {_out.bold(user)} {_out.dim('(' + issue['html_url'] + ')')}")
-        deadline = time.time() + wait
-        while time.time() < deadline:
-            time.sleep(5)
-            comments, _ = _net.github("GET", f"/repos/{_net.repo()}/issues/{issue['number']}/comments", key)
-            for c in comments or []:
-                b = c.get("body", "")
-                if c.get("user", {}).get("login") == "github-actions[bot]" and b.startswith(RATED):
-                    res = json.loads(b[len(RATED):b.index("-->")])
-                    if not res.get("ok"):
-                        raise ConfigError(f"the registry refused the rating: {res.get('error')}", res.get("why"), res.get("fix"))
-                    say(_out.green("Rating taken back." if stars == 0 else f"Rated {pub}/{name} {'★' * stars}{'☆' * (5 - stars)}"))
-                    return res
-        _out.warn(f"no answer from the registry yet; it may still record it. See {issue['html_url']}")
-        return {"ok": None, "issue": issue["number"]}
+        res = _net.call("POST", "rate", key, {"package": f"{pub}/{name}", "stars": stars, "review": review})
+        say(_out.green("Rating taken back." if stars == 0 else f"Rated {pub}/{name} {'★' * stars}{'☆' * (5 - stars)} as {user}"))
+        return res
 
 
-def _wait(number, key, gist, spec, wait):
-    deadline = time.time() + wait
-    while time.time() < deadline:
-        time.sleep(5)
-        comments, _ = _net.github("GET", f"/repos/{_net.repo()}/issues/{number}/comments", key)
-        for c in comments or []:
-            b = c.get("body", "")
-            mark = next((m for m in (RESULT, OLD_RESULT) if b.startswith(m)), None)
-            if c.get("user", {}).get("login") == "github-actions[bot]" and mark:
-                res = json.loads(b[len(mark):b.index("-->")])
-                try:
-                    _net.github("DELETE", f"/gists/{gist}", key)
-                except _net.NetError:
-                    pass
-                if not res.get("ok"):
-                    raise ConfigError(f"the registry refused {spec}: {res.get('error')}", res.get("why"), res.get("fix"))
-                say(f"  Checks passed {dim_ok()}")
-                say(_out.green(f"+ {spec}"))
-                say(f"View at:\n{res['url']}")
-                return res
-    _out.warn(f"no answer from the registry yet for {spec}; it may still publish it. See https://github.com/{_net.repo()}/issues/{number}")
-    return {"ok": None, "issue": number}

@@ -3,7 +3,7 @@
 **blocks** is vanilla's package manager. It shares **blocks**: layers that other people wrote, such as a convolution block or a
 residual stage, ready to put in your own model. It comes with vanilla: there is nothing else to install.
 
-The registry, where packages are found and published, is **<https://yixuanxu-ai.github.io/blocks/>**.
+The registry, where packages are found and published, is **<https://blocks.yixuan.bot.nu/>**.
 
 ## Use someone's blocks
 
@@ -77,12 +77,12 @@ whitepaper: https://arxiv.org/abs/...
 
 ```bash
 blocks build            # checks it; writes build/ (the files) and dist/my-blocks-0.1.0.blk (the package)
-blocks upload dist/     # publishes it as <your GitHub name>/my-blocks@0.1.0
+blocks upload dist/     # publishes it as <your name>/my-blocks@0.1.0
 ```
 
-Uploading needs a login. Accounts are GitHub accounts: `blocks login` uses the GitHub CLI's login if you have one, or asks for an API key
-(a GitHub token with the `gist` and `public_repo` scopes). The key is saved for your user and forgotten after two weeks. In CI, set
-`BLOCKS_API_KEY` instead.
+Uploading needs a registry account: `blocks signup` (or sign up on the website) makes one, with a name and a password and no email.
+`blocks login` saves a key for your user, forgotten after two weeks. In CI, set an API key from your account page as `BLOCKS_API_KEY`.
+`blocks upload dist/ --org my-lab` publishes under an organization you are a member of.
 
 ## In more detail
 

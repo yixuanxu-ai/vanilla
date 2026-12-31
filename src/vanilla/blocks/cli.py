@@ -20,12 +20,13 @@ HELP = """blocks: vanilla's package manager for blocks.
 
   blocks init <name>                        start a package here (blocks.yml, blocks.py, README.md)
   blocks build [folder]                     check and pack it: build/ and dist/<name>-<version>.blk
-  blocks upload [dist/] [--org <org>]       publish under your GitHub name, or an organization you are a public member of
+  blocks upload [dist/] [--org <org>]       publish under your name, or an organization you are a member of
                                             (a new version of a package you published: raise version, build, upload)
-  blocks login [--key-stdin]                save a GitHub API key (forgotten after two weeks)
+  blocks signup                             make an account on the registry (a name and a password)
+  blocks login [--key-stdin]                log in: name and password, or an API key (forgotten after two weeks)
   blocks logout | blocks whoami
 
-registry  https://yixuanxu-ai.github.io/blocks/
+registry  https://blocks.yixuan.bot.nu/
 """
 
 
@@ -44,10 +45,11 @@ def main(argv=None):
     a = sub.add_parser("search"); a.add_argument("text", nargs="?", default="")
     a = sub.add_parser("init"); a.add_argument("name"); a.add_argument("folder", nargs="?", default=".")
     a = sub.add_parser("build"); a.add_argument("folder", nargs="?", default=".")
-    a = sub.add_parser("upload"); a.add_argument("dist", nargs="?", default="dist"); a.add_argument("--wait", type=int, default=300)
+    a = sub.add_parser("upload"); a.add_argument("dist", nargs="?", default="dist"); a.add_argument("--wait", type=int, default=300, help=argparse.SUPPRESS)   # vanilla 0.3; uploads answer at once now
     a.add_argument("--org", default=None, help="publish under this GitHub organization")
     a = sub.add_parser("login"); a.add_argument("--key-stdin", action="store_true", help="read the key from standard input")
-    a.add_argument("--no-gh", action="store_true", help="do not offer the GitHub CLI's login")
+    a.add_argument("--no-gh", action="store_true", help=argparse.SUPPRESS)   # vanilla 0.3
+    sub.add_parser("signup")
     sub.add_parser("logout")
     sub.add_parser("whoami")
     args = p.parse_args(argv)
@@ -126,13 +128,15 @@ def main(argv=None):
         elif args.cmd == "build":
             blocks.build(args.folder)
         elif args.cmd == "upload":
-            res = blocks.upload(args.dist, wait=args.wait, org=args.org)
+            res = blocks.upload(args.dist, org=args.org)
             say()
             _out.tally("published", sum(1 for r in res if r.get("ok")), len(res))
             return 0 if all(r.get("ok") for r in res) else 2
         elif args.cmd == "login":
             key = sys.stdin.readline().strip() if args.key_stdin else None
-            blocks.login(key, use_gh=False if args.no_gh else None)
+            blocks.login(key)
+        elif args.cmd == "signup":
+            blocks.signup()
         elif args.cmd == "logout":
             say("Logged out: the saved key is deleted." if blocks.logout() else "Not logged in: there was no saved key.")
         elif args.cmd == "whoami":

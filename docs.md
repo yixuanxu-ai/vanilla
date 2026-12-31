@@ -13,7 +13,7 @@ This file describes **pyvanilla 0.3**. The blocks tool ships with vanilla from 0
 
 - Part 1, start here: [1. What vanilla is](#1-what-vanilla-is) · [2. Install](#2-install) · [3. Object detection, explained](#3-object-detection-explained) · [4. Quickstart](#4-quickstart)
 - Part 2, the guide: [5. Models](#5-models) · [6. Layers](#6-layers) · [7. Data](#7-data) · [8. Training](#8-training) · [9. Fine-tuning](#9-fine-tuning) · [10. Quantization](#10-quantization) · [11. Measuring](#11-measuring) · [12. Inference](#12-inference) · [13. Saving, loading, ONNX](#13-saving-loading-onnx) · [14. Errors](#14-errors)
-- Part 3, blocks: [15. What blocks is](#15-what-blocks-is) · [16. Using packages](#16-using-packages) · [17. Making a package](#17-making-a-package) · [18. blocks.yml](#18-blocksyml) · [19. Building](#19-building) · [20. Logging in](#20-logging-in-and-api-keys) · [21. Uploading](#21-uploading) · [22. What a block may use](#22-what-a-block-may-use) · [23. The registry and safety](#23-how-the-registry-works-and-how-safe-it-is) · [24. Commands, API and output](#24-blocks-commands-python-api-and-output)
+- Part 3, blocks: [15. What blocks is](#15-what-blocks-is) · [16. Using packages](#16-using-packages) · [17. Making a package](#17-making-a-package) · [18. blocks.yml](#18-blocksyml) · [19. Building](#19-building) · [20. Logging in](#20-accounts-logging-in-and-api-keys) · [21. Uploading](#21-uploading) · [22. What a block may use](#22-what-a-block-may-use) · [23. The registry and safety](#23-how-the-registry-works-and-how-safe-it-is) · [24. Commands, API and output](#24-blocks-commands-python-api-and-output)
 - Part 4, reference: [25. API reference](#25-api-reference) · [26. Environment variables](#26-environment-variables) · [27. Tutorial: a pedestrian detector](#27-tutorial-a-pedestrian-detector) · [28. What is not here yet](#28-what-is-not-here-yet) · [29. Glossary](#29-glossary) · [30. Links and license](#30-links-and-license)
 
 ---
@@ -1065,9 +1065,9 @@ or a pyramid-pooling block, ready to put in your own model. It comes with vanill
 
 - **Blocks, not models.** A package holds one or more blocks. `blocks.nn.Model` doesn't exist: the blocks tool is not a model marketplace, and you
   build models from the blocks with `vanilla.nn.Model`.
-- **The registry**, where packages are found and published, is **<https://yixuanxu-ai.github.io/blocks/>**. It is laid out like
+- **The registry**, where packages are found and published, is **<https://blocks.yixuan.bot.nu/>**. It is laid out like
   pypi.org: search, a page per package with its README, blocks, versions and files.
-- **Names** are `publisher/package@version`. The publisher is the GitHub account that uploaded the package.
+- **Names** are `publisher/package@version`. The publisher is the registry account (a person or an organization) that published it.
 - **A package file** is a `.blk`: the sources, a README and the metadata, checksummed.
 - **Its old name.** Until the rename it was called *scoop* (pyvanilla 0.3.0). Everything made then keeps working: the `scoop`
   command (it says it is `blocks` now), `import vanilla.scoop as scoop` in published packages, `scoop.yml` (read as `blocks.yml`, with
@@ -1080,7 +1080,7 @@ The whole round trip:
 blocks pull yixuanxu-ai/conv-blocks@0.1.0      # use someone's blocks
 blocks init my-blocks                          # start your own package
 blocks build                                   # check it and make dist/my-blocks-0.1.0.blk
-blocks upload dist/                            # publish it as <your GitHub name>/my-blocks@0.1.0
+blocks upload dist/                            # publish it as <your name>/my-blocks@0.1.0
 ```
 
 ## 16. Using packages
@@ -1194,9 +1194,9 @@ Successfully installed yixuanxu-ai/conv-blocks@0.2.0
 ### Rate
 
 `blocks rate publisher/package 4 -m "Fast and well documented."` rates a package, 1 to 5 stars, with an optional review of at most
-1000 characters. It needs a login, as uploads do. Each GitHub account has one rating per package: rating again replaces yours, and 0
-stars takes it back. Accounts must be a week old, and publishers (and an organization's members) don't rate their own packages. The
-package's page has the same stars: they open the rating as a GitHub issue.
+1000 characters. It needs a login, as uploads do. Each account has one rating per package: rating again replaces yours, and 0
+stars takes it back. Accounts can rate once they are 3 days old, and publishers (and an organization's members) don't rate their own packages. The
+package's page has the same stars and a box for the review.
 
 ### Where packages are kept
 
@@ -1287,8 +1287,8 @@ vanilla: ">=0.3"                   # the vanilla it needs: >=, == or ~=
 | `keywords` | | at most 20, each at most 40 characters |
 | `readme` | | default `README.md`, if there is one |
 | `vanilla` | | the vanilla version required; `blocks pull` refuses an older vanilla, and says how to update |
-| `logo` | | a picture shown beside the package in the registry's lists: PNG, JPEG or WebP, at most 512 KiB, 16 to 4096 pixels a side (square, 256 px, looks best) |
-| `images` | | up to 6 pictures for the package's page, as for `logo`; the first is shown large, the rest as thumbnails |
+| `logo` | | the package's icon, shown beside it in the registry's lists: PNG, JPEG or WebP, at most 512 KiB, 16 to 4096 pixels a side (square, 256 px, looks best) |
+| `thumbnails` | | the pictures for the package's page: a **folder** (every `.png`, `.jpg` and `.webp` in it, in name order) or a list; at most 6, each as for `logo`. The first is shown large. (`images` is the same field.) |
 
 The file is a simple form of YAML: `key: value`, `key: [a, b]`, or `key:` followed by `  - item` lines. `#` starts a comment, and values
 may be quoted. Unknown fields, tabs and unclosed quotes are errors that give the line. A `LICENSE` file next to `blocks.yml` goes into
@@ -1354,59 +1354,61 @@ When a `.blk` is read (by `blocks pull` and by the registry), it's checked compl
 - the code rules,
 - a rebuild from its parts, whose list of blocks must match `sop.json`.
 
-## 20. Logging in and API keys
+## 20. Accounts, logging in and API keys
 
-Uploading needs a login. **blocks accounts are GitHub accounts**, so there is no password to make; packages are published under your
-GitHub name.
+Uploading and rating need a registry account: a **name** and a **password**, with no email. The name is part of every package you
+publish (`<name>/<package>`), so it never changes: lower case letters, digits and single dashes, at most 39.
+
+```text
+$ blocks signup
+Name (lower case letters, digits and dashes; part of every package's name): you
+Password (at least 8 characters):
+Password again:
+Signed up and logged in as you on https://blocks.yixuan.bot.nu/
+The key is saved for your user until 2027-01-14 (two weeks).
+```
+
+Or sign up on the website (<https://blocks.yixuan.bot.nu/signup.html>). Then, on another machine:
 
 ```text
 $ blocks login
-Use your GitHub CLI login? [Y/n]
-Logged in as you on https://github.com.
-The key is saved for your user until 2027-01-10 (two weeks).
+Name: you
+Password:
+Logged in as you on https://blocks.yixuan.bot.nu/
 ```
 
-- **If the [GitHub CLI](https://cli.github.com) is logged in,** blocks offers to use its login.
-- **Otherwise** it asks for an **API key**: a GitHub token with the `gist` and `public_repo` scopes. Make one at
-  <https://github.com/settings/tokens/new?scopes=gist,public_repo&description=blocks>, or from the registry's Log in page. Give it an
-  expiry.
-- **Uploading while logged out:** `blocks upload` asks for a key, then saves it.
-- **The key is checked when it's saved:** a wrong key, or one without those two scopes, is refused with what to fix.
-- **It's forgotten after two weeks.** The saved key lasts 14 days; then blocks deletes it and warns `blocks WARN the saved key was two weeks
-  old`, so log in again. `blocks whoami` shows who you are and when the key expires. `blocks logout` deletes it now.
-- **It's private to you:** stored only readable by your user (mode 600) in `credentials.json`, in `~/.config/vanilla/blocks` on Linux,
-  `~/Library/Application Support/vanilla/blocks` on macOS and `%APPDATA%\vanilla\blocks` on Windows. `VANILLA_BLOCKS_CONFIG` moves it.
-- **CI and scripts:** set **`BLOCKS_API_KEY`**. A key from the environment is used as it is and never saved. `blocks login --key-stdin`
-  reads a key from standard input (so it isn't in your shell history), and `--no-gh` skips the GitHub CLI question.
+- **The saved key** is an API key the registry made for this login. It is saved for your user only (mode 600) and **forgotten after
+  two weeks**; the registry stops accepting it then too. `blocks whoami` shows when; `blocks logout` forgets it now and revokes it.
+- **For CI**, make a key on your account page (<https://blocks.yixuan.bot.nu/account.html#keys>) and set it as `BLOCKS_API_KEY`; a key
+  from the environment is used as it is and never saved. `blocks login --key-stdin` saves one read from standard input.
+- **Your account page** also sets your profile (display name, bio, link, location and picture, shown on your public page), your
+  password, and your organizations.
+- **There is no recovery**: a lost password means a new account, unless the registry's owner gives you a one-time link.
+- Five wrong passwords in five minutes lock a name for a minute.
 
 ## 21. Uploading
 
 ```text
 $ blocks upload dist/
 blocks v0.3.0b1
-Uploading distributions to https://yixuanxu-ai.github.io/blocks/ as you
-Uploading my-blocks-0.1.0.blk
-  100%|████████████████████| 1.1/1.1 kB [00:00<00:00, 9.8 kB/s]
-  Waiting for the registry's checks (https://github.com/yixuanxu-ai/blocks/issues/7)
+Uploading distributions to https://blocks.yixuan.bot.nu/ as you
+Uploading my-blocks-0.1.0.blk and 3 pictures
+  100%|████████████████████| 61.2/61.2 kB [00:00<00:00, 9.8 MB/s]
   Checks passed ... ok
 + you/my-blocks@0.1.0
 View at:
-https://yixuanxu-ai.github.io/blocks/p/you/my-blocks/0.1.0/
+https://blocks.yixuan.bot.nu/p/you/my-blocks/0.1.0/
 
 blocks published 1/1 packages.
 ```
 
-`blocks upload [dist/]` publishes every `.blk` in the folder (or one file) as `<your GitHub name>/<name>@<version>`, with its
-pictures (`dist/<name>-<version>.media/`, made by `blocks build` from `logo` and `images`; they stay out of the `.blk`).
+`blocks upload [dist/]` publishes every `.blk` in the folder (or one file) as `<your name>/<name>@<version>`, with its pictures
+(`dist/<name>-<version>.media/`, made by `blocks build` from `logo` and `thumbnails`; they stay out of the `.blk`).
 
-- **Organizations:** `blocks upload dist/ --org my-lab` publishes as `my-lab/<name>@<version>`. Any GitHub organization can publish this
-  way, with nothing to sign up for: the registry checks with GitHub that you are a **public** member of it. Each version's page says which
-  member uploaded it.
+- **Organizations:** create one on your account page; its owners add members by name. `blocks upload dist/ --org my-lab` publishes as
+  `my-lab/<name>@<version>` if you are a member. Each version's page says which member uploaded it.
 - **Updating a package** is publishing a new version: raise `version`, build, upload. Users get it with `blocks update`.
-
-- **Checked first:** every file is checked on your machine before anything is sent.
-- **Speed:** publishing usually takes under a minute, and the package's page appears a minute or two later. If the registry hasn't
-  answered after 5 minutes (`--wait 300`), blocks warns and points to the issue where the answer will appear.
+- **Checked first:** every file is checked on your machine before anything is sent, and again by the registry, which publishes it at once.
 - **A published version never changes.** Uploading the same version again is refused before anything is sent. To fix something, raise
   the version in `blocks.yml`, build and upload again.
 - **Pre-releases** (`0.2.0b1`) are published like any version. `blocks pull publisher/package` without a version picks the latest
@@ -1443,26 +1445,21 @@ blocks ERR! why blocks packages hold layers only: vanilla.nn, vanilla.blocks, an
 
 ## 23. How the registry works, and how safe it is
 
-The registry has no server of its own. It is the website plus the GitHub repository
-[yixuanxu-ai/blocks](https://github.com/yixuanxu-ai/blocks):
+The registry is one server, <https://blocks.yixuan.bot.nu/> (its source is [yixuanxu-ai/blocks](https://github.com/yixuanxu-ai/blocks)),
+with its own accounts:
 
-1. `blocks upload` puts the `.blk` in a **secret gist** of yours, and opens an **issue** titled `publish <you>/<name>@<version>` that
-   names the gist, the size and the SHA-256.
-2. A GitHub Actions workflow checks:
-   - that the issue's author is the publisher in the title, and owns the gist;
-   - that the file matches the size and SHA-256;
-   - that the package passes the same checks as `blocks build` (the code is read, never run);
-   - that the version is new.
-3. It stores the file in the repository's `registry` branch, answers on the issue, closes it and rebuilds the website. Then
-   `blocks upload` deletes the gist.
+1. `blocks upload` sends the `.blk` and its pictures with your API key.
+2. The server checks that you may publish under the name (yours, or an organization you are a member of), that the package passes the
+   same check `blocks build` runs (the format and a static check of the code, which is never run), that the pictures are what they say,
+   and that the version is new.
+3. It stores the file and its record, and the package's page is live at once.
 
-**The data is public:**
+Everything `blocks pull` reads is public:
 
-- `api/index.json` lists every package, at <https://yixuanxu-ai.github.io/blocks/api/index.json>.
-- `api/<publisher>/<name>.json` gives each package's versions, hashes and metadata.
-- `files/<publisher>/<name>/<name>-<version>.blk` are the files.
+- `api/index.json` lists every package, at <https://blocks.yixuan.bot.nu/api/index.json>.
+- `api/<publisher>/<name>.json` gives each one's versions, sizes and SHA-256 hashes, and `files/...` the files.
 
-**Verified and unverified details.** The publisher is verified: it is the GitHub account that uploaded the package. Everything in
+**Verified and unverified details.** The publisher is verified: it is the account (or organization) that published the package. Everything in
 `blocks.yml` (author, license, links) is what the package says, and the package's page shows it under *Unverified details*, as
 pypi.org does.
 
@@ -1492,14 +1489,14 @@ manager, pull packages from publishers you trust, and report anything suspicious
 | `blocks search [text]` | search the registry |
 | `blocks init <name> [folder]` | start a package: `blocks.yml`, `blocks.py`, `README.md` |
 | `blocks build [folder]` | check and pack: `build/` and `dist/<name>-<version>.blk` |
-| `blocks upload [dist/] [--wait 300] [--org <org>]` | publish under your GitHub name, or an organization you are a public member of |
-| `blocks login [--key-stdin] [--no-gh]` | save a key for two weeks |
+| `blocks upload [dist/] [--org <org>]` | publish under your name, or an organization you are a member of |
+| `blocks signup` | make a registry account (a name and a password) and log in |
+| `blocks login [--key-stdin]` | log in with your name and password (or an API key); the key lasts two weeks |
 | `blocks logout` | forget the saved key |
 | `blocks whoami` | who you are logged in as, and until when |
 | `blocks --version` | |
 
-`python -m vanilla.blocks ...` is the same as `blocks ...`. The exit status is 0 on success and 1 on an error. For `upload`, it is 2 when
-the registry hasn't answered yet.
+`python -m vanilla.blocks ...` is the same as `blocks ...`. The exit status is 0 on success and 1 on an error.
 
 ### Python API
 
@@ -1518,8 +1515,9 @@ blocks.rate("yixuanxu-ai/conv-blocks", 5, "Works well.")  # 0 stars takes it bac
 blocks.search("conv")                                     # a list of dicts from the registry's index
 blocks.init("my-blocks", path=".")                        # the files it wrote
 blocks.build(".")                                         # the path of the .blk
-blocks.upload("dist", wait=300, org=None)                 # one result per file: {"ok": True, "url": ...}
-blocks.login(key=None)                                    # the user name
+blocks.upload("dist", org=None)                           # one result per file: {"ok": True, "url": ...}
+blocks.signup(name, password)                             # make an account and log in; the name
+blocks.login(key=None, name=None, password=None)          # name and password (asked for if not given), or an API key
 blocks.logout(); blocks.whoami()                           # whoami: (user, expiry) or None
 blocks.nn                                                 # vanilla.nn without Model
 ```
@@ -1544,9 +1542,7 @@ Terminals without Unicode get `#`, `+--` and `~` in place of the bar, tree and e
 | `BLOCKS_API_KEY` | an API key to use without saving it (for CI) |
 | `VANILLA_BLOCKS_HOME` | where pulled packages are kept |
 | `VANILLA_BLOCKS_CONFIG` | where the saved key is kept |
-| `BLOCKS_REGISTRY` | another registry website (default `https://yixuanxu-ai.github.io/blocks/`) |
-| `BLOCKS_REPO` | another registry repository (default `yixuanxu-ai/blocks`) |
-| `BLOCKS_GITHUB_API` | another GitHub API address |
+| `BLOCKS_REGISTRY` | another registry (default `https://blocks.yixuan.bot.nu/`) |
 | `NO_COLOR`, `FORCE_COLOR` | colour off, or on |
 
 ---
@@ -1697,7 +1693,7 @@ Asking for something that isn't here is an error that says so.
 | mAP | the score: 0 useless, 1 perfect |
 | model | the detector: layers that turn a picture into boxes |
 | package | a blocks file of blocks: `publisher/package@version` |
-| publisher | the GitHub account that uploaded a blocks package |
+| publisher | the registry account (a person or an organization) a blocks package is published under |
 | quantization | storing weights with fewer bits, for smaller files |
 | `.blk` | a blocks package file |
 | stride | how far a filter moves at each step; 2 halves the size |
@@ -1711,7 +1707,7 @@ Asking for something that isn't here is an error that says so.
 - vanilla: <https://github.com/yixuanxu-ai/vanilla>, website <https://yixuanxu-ai.github.io/vanilla/>, PyPI
   <https://pypi.org/project/pyvanilla/>
 - The engine: <https://github.com/yixuanxu-ai/vanilla-core>
-- The blocks registry: <https://yixuanxu-ai.github.io/blocks/>, repository <https://github.com/yixuanxu-ai/blocks>
+- The blocks registry: <https://blocks.yixuan.bot.nu/>, repository <https://github.com/yixuanxu-ai/blocks>
 - Problems and questions: <https://github.com/yixuanxu-ai/vanilla/issues>; a package problem:
   <https://github.com/yixuanxu-ai/blocks/issues>
 

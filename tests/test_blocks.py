@@ -51,7 +51,7 @@ class Residual(blocks.nn.Block):
 def blocks_home(tmp_path, monkeypatch):
     monkeypatch.setenv("VANILLA_BLOCKS_HOME", str(tmp_path / "home"))
     monkeypatch.setenv("VANILLA_BLOCKS_CONFIG", str(tmp_path / "config"))
-    for v in ("BLOCKS_API_KEY", "SCOOP_API_KEY", "SCOOP_REGISTRY", "SCOOP_REPO", "SCOOP_GITHUB_API", "VANILLA_SCOOP_HOME", "VANILLA_SCOOP_CONFIG"):
+    for v in ("BLOCKS_API_KEY", "SCOOP_API_KEY", "SCOOP_REGISTRY", "VANILLA_SCOOP_HOME", "VANILLA_SCOOP_CONFIG"):
         monkeypatch.delenv(v, raising=False)
     _store._blocks_cache.clear()
     _store._loaded.clear()
@@ -213,43 +213,58 @@ def test_a_saved_key_expires_after_two_weeks(tmp_path, monkeypatch):
     assert blocks.whoami() is None and not os.path.exists(path)
 
 
-# -- a fake registry and a fake GitHub ---------------------------------------------------------------------------------------------
+# -- a fake registry (its files and its API) -----------------------------------------------------------------------------------
 class Fake(http.server.BaseHTTPRequestHandler):
-    files, calls, user, scopes = {}, [], "someone", "gist, public_repo"
+    files, calls = {}, []
+    users = {"someone": "right password"}
+    orgs = {"team": {"someone"}}
 
     def log_message(self, *a):
         pass
 
-    def reply(self, code, body=b"", headers=()):
+    def reply(self, code, body=b""):
         self.send_response(code)
-        for k, v in headers:
-            self.send_header(k, v)
         self.end_headers()
         self.wfile.write(body if isinstance(body, bytes) else json.dumps(body).encode())
 
+    def user(self):
+        h = self.headers.get("Authorization") or ""
+        return h[7:].split("-")[1] if h.startswith("Bearer key-") else None
+
     def do_GET(self):
         Fake.calls.append(("GET", self.path))
-        if self.path.startswith("/gh/orgs/"):
-            return self.reply(204 if self.path == "/gh/orgs/team/public_members/someone" else 404)
-        if self.path == "/gh/user":
-            return self.reply(200 if self.headers["Authorization"] == "Bearer good" else 401, {"login": Fake.user}, [("X-OAuth-Scopes", Fake.scopes)])
-        if self.path.startswith("/gh/repos/yixuanxu-ai/blocks/issues/7/comments"):
-            res = {"ok": True, "url": "http://registry/p/someone/test-blocks/0.1.0/"}
-            return self.reply(200, [{"user": {"login": "someone"}, "body": "<!-- blocks:result {\"ok\": false} -->"},
-                                    {"user": {"login": "github-actions[bot]"}, "body": f"<!-- blocks:result {json.dumps(res)} -->\nPublished"}])
+        if self.path == "/reg/api/me":
+            u = self.user()
+            return self.reply(200, {"ok": True, "name": u}) if u else self.reply(401, {"ok": False, "error": "not logged in."})
         b = Fake.files.get(self.path)
         self.reply(200 if b is not None else 404, b or b"")
 
     def do_POST(self):
-        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
         Fake.calls.append(("POST", self.path, body))
-        if self.path == "/gh/gists":
-            return self.reply(201, {"id": "abc123def4567890abcd"})
-        return self.reply(201, {"number": 7, "html_url": "http://github/issues/7"})
-
-    def do_DELETE(self):
-        Fake.calls.append(("DELETE", self.path))
-        self.reply(204)
+        if self.path == "/reg/api/login":
+            if Fake.users.get(body.get("name")) != body.get("password"):
+                return self.reply(401, {"ok": False, "error": "wrong name or password."})
+            return self.reply(200, {"ok": True, "name": body["name"], "key": f"key-{body['name']}-1", "expires": time.time() + 14 * 86400})
+        if self.path == "/reg/api/signup":
+            if body["name"] in Fake.users:
+                return self.reply(409, {"ok": False, "error": f"{body['name']} is taken."})
+            Fake.users[body["name"]] = body["password"]
+            return self.reply(200, {"ok": True, "name": body["name"], "key": f"key-{body['name']}-1", "expires": 0})
+        u = self.user()
+        if not u:
+            return self.reply(401, {"ok": False, "error": "not logged in."})
+        if self.path == "/reg/api/upload":
+            pub = body["publisher"]
+            if pub != u and u not in Fake.orgs.get(pub, ()):
+                return self.reply(403, {"ok": False, "error": f"{u} cannot publish under {pub}.", "fix": f"ask an owner of {pub} to add you."})
+            info, _ = _blk.unpack(base64.b64decode(body["package"]))
+            return self.reply(200, {"ok": True, "url": f"http://registry/p/{pub}/{info['name']}/{info['version']}/"})
+        if self.path == "/reg/api/rate":
+            if body["package"].startswith(u + "/"):
+                return self.reply(403, {"ok": False, "error": "publishers do not rate their own packages."})
+            return self.reply(200, {"ok": True})
+        self.reply(200, {"ok": True})
 
 
 @pytest.fixture
@@ -258,7 +273,6 @@ def fake(monkeypatch):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{server.server_address[1]}"
     monkeypatch.setenv("BLOCKS_REGISTRY", url + "/reg/")
-    monkeypatch.setenv("BLOCKS_GITHUB_API", url + "/gh")
     Fake.files, Fake.calls = {}, []
     yield Fake
     server.shutdown()
@@ -294,32 +308,44 @@ def test_pull_from_the_registry(fake, tmp_path):
 
 
 def test_login_and_upload(fake, tmp_path, monkeypatch, capsys):
-    with pytest.raises(vanilla.ConfigError, match="refused the key"):
-        blocks.login("bad", use_gh=False)
-    fake.scopes = "gist"
-    with pytest.raises(vanilla.ConfigError, match="lacks the public_repo"):
-        blocks.login("good", use_gh=False)
-    fake.scopes = "gist, repo"
-    assert blocks.login("good", use_gh=False) == "someone" and blocks.whoami()[0] == "someone"
+    with pytest.raises(vanilla.ConfigError, match="wrong name or password"):
+        blocks.login(name="someone", password="nope")
+    assert blocks.login(name="someone", password="right password") == "someone" and blocks.whoami()[0] == "someone"
+    assert _store.saved_key()[1] == "key-someone-1"
     d = project(tmp_path)
     blocks.build(str(d), quiet=True)
-    monkeypatch.setattr(time, "sleep", lambda s: None)
     res = blocks.upload(str(d / "dist"))
     out = capsys.readouterr().out
     assert res[0]["ok"] and "+ someone/test-blocks@0.1.0" in out and "Uploading test-blocks-0.1.0.blk" in out
-    posts = [c for c in fake.calls if c[0] == "POST"]
-    gist = posts[0][2]["files"]["test-blocks-0.1.0.blk.b64"]["content"]
-    assert base64.b64decode(gist) == open(d / "dist" / "test-blocks-0.1.0.blk", "rb").read()
-    issue = posts[1][2]
-    assert issue["title"] == "publish someone/test-blocks@0.1.0" and "<!-- blocks:upload -->" in issue["body"]
-    req = json.loads(issue["body"].split("```json\n")[1].split("\n```")[0])
-    assert req["gist"] == "abc123def4567890abcd" and req["size"] == len(base64.b64decode(gist))
-    assert ("DELETE", "/gh/gists/abc123def4567890abcd") in fake.calls, "the gist is deleted once published"
+    req = [c for c in fake.calls if c[0] == "POST" and c[1] == "/reg/api/upload"][0][2]
+    assert base64.b64decode(req["package"]) == open(d / "dist" / "test-blocks-0.1.0.blk", "rb").read()
+    assert req["publisher"] == "someone" and req["media"] == []
     # a published version is not uploaded again
     (tmp_path / "x").mkdir()
     publish(fake, tmp_path / "x", "0.1.0")
     with pytest.raises(vanilla.ConfigError, match="already published"):
         blocks.upload(str(d / "dist"))
+    # an API key from the account page works the same, and is checked first
+    assert blocks.login("key-someone-2") == "someone"
+    with pytest.raises(vanilla.ConfigError, match="refused the key"):
+        blocks.login("bad")
+    assert blocks.signup("newbie", "a long password") == "newbie" and blocks.whoami()[0] == "newbie"
+    with pytest.raises(vanilla.ConfigError, match="taken"):
+        blocks.signup("newbie", "a long password")
+    blocks.logout()
+    assert blocks.whoami() is None
+
+
+def test_rate(fake, tmp_path):
+    _store.save_key("someone", "key-someone-1")
+    publish(fake, tmp_path, "0.1.0")
+    assert blocks.rate("other/pkg", 4, "Fast.", quiet=True)["ok"]
+    req = [c for c in fake.calls if c[1] == "/reg/api/rate"][0][2]
+    assert req == {"package": "other/pkg", "stars": 4, "review": "Fast."}
+    with pytest.raises(vanilla.ConfigError, match="their own packages"):
+        blocks.rate("someone/test-blocks", 5, quiet=True)
+    with pytest.raises(vanilla.ConfigError, match="not a rating"):
+        blocks.rate("other/pkg", 6, quiet=True)
 
 
 def test_the_command(tmp_path, monkeypatch, capsys):
@@ -362,10 +388,10 @@ def test_packages_written_for_scoop_build_pull_and_run(tmp_path):
 
 def test_old_variables_and_folders(tmp_path, monkeypatch):
     from vanilla.blocks import _net
-    monkeypatch.setenv("SCOOP_REPO", "someone/registry")
-    assert _net.repo() == "someone/registry"
-    monkeypatch.setenv("BLOCKS_REPO", "someone/new")
-    assert _net.repo() == "someone/new"            # the new name wins
+    monkeypatch.setenv("SCOOP_REGISTRY", "https://old.example/")
+    assert _net.registry() == "https://old.example/"
+    monkeypatch.setenv("BLOCKS_REGISTRY", "https://new.example")
+    assert _net.registry() == "https://new.example/"            # the new name wins
     monkeypatch.delenv("VANILLA_BLOCKS_HOME")
     monkeypatch.setenv("VANILLA_SCOOP_HOME", str(tmp_path / "old-home"))
     assert _store.home() == str(tmp_path / "old-home")
@@ -445,14 +471,11 @@ def test_pictures_are_checked_and_uploaded_beside_the_package(fake, tmp_path, mo
     info, _ = _blk.unpack(open(out, "rb").read())
     assert "logo" not in info and "images" not in info, "pictures stay out of the package: the same .blk with or without them"
     assert _blk.picture(png(320, 200)) == ("png", 320, 200)
-    _store.save_key("someone", "good")
-    monkeypatch.setattr(time, "sleep", lambda s: None)
+    _store.save_key("someone", "key-someone-1")
     blocks.upload(str(d / "dist"), quiet=True)
-    posts = [c for c in fake.calls if c[0] == "POST"]
-    assert set(posts[0][2]["files"]) == {"test-blocks-0.1.0.blk.b64", "test-blocks-0.1.0.logo.png.b64", "test-blocks-0.1.0.image-1.png.b64",
-                                         "test-blocks-0.1.0.image-2.png.b64"}
-    req = json.loads(posts[1][2]["body"].split("```json\n")[1].split("\n```")[0])
+    req = [c for c in fake.calls if c[1] == "/reg/api/upload"][0][2]
     assert {m["file"] for m in req["media"]} == {"logo.png", "image-1.png", "image-2.png"}
+    assert base64.b64decode([m for m in req["media"] if m["file"] == "logo.png"][0]["data"]) == png()
     for bad in ("logo: ../logo.png\n", "logo: logo.gif\n", "images: [" + ", ".join(f"m{i}.png" for i in range(7)) + "]\n"):
         (tmp_path / "bad").mkdir()
         with pytest.raises(vanilla.ConfigError):
@@ -464,10 +487,31 @@ def test_pictures_are_checked_and_uploaded_beside_the_package(fake, tmp_path, mo
 def test_upload_as_an_organization(fake, tmp_path, monkeypatch):
     d = project(tmp_path)
     blocks.build(str(d), quiet=True)
-    _store.save_key("someone", "good")
-    monkeypatch.setattr(time, "sleep", lambda s: None)
-    with pytest.raises(vanilla.ConfigError, match="not a public member of other-team"):
+    _store.save_key("someone", "key-someone-1")
+    with pytest.raises(vanilla.ConfigError, match="cannot publish under other-team"):
         blocks.upload(str(d / "dist"), org="other-team", quiet=True)
     blocks.upload(str(d / "dist"), org="Team", quiet=True)
-    issue = [c for c in fake.calls if c[0] == "POST"][1][2]
-    assert issue["title"] == "publish team/test-blocks@0.1.0"
+    req = [c for c in fake.calls if c[1] == "/reg/api/upload"][-1][2]
+    assert req["publisher"] == "team"
+
+
+def test_thumbnails_from_a_folder(tmp_path):
+    d = project(tmp_path, extra="logo: icon.png\nthumbnails: shots/\n")
+    (d / "icon.png").write_bytes(png())
+    (d / "shots").mkdir()
+    for n in ("b-results.png", "a-diagram.png"):
+        (d / "shots" / n).write_bytes(png(320, 200))
+    (d / "shots" / "notes.txt").write_text("not a picture")
+    blocks.build(str(d), quiet=True)
+    assert sorted(os.listdir(d / "dist" / "test-blocks-0.1.0.media")) == ["image-1.png", "image-2.png", "logo.png"]
+    meta = _blk.metadata(_blk.parse_yml((d / "blocks.yml").read_text()))
+    assert meta["thumbnail_folder"] == "shots"
+    for i in range(5):
+        (d / "shots" / f"c{i}.png").write_bytes(png())
+    with pytest.raises(vanilla.ConfigError, match="has 7 pictures; at most 6"):
+        blocks.build(str(d), quiet=True)
+    (tmp_path / "e").mkdir()
+    with pytest.raises(vanilla.ConfigError, match="not a folder"):
+        blocks.build(str(project(tmp_path / "e", extra="thumbnails: nowhere/\n")), quiet=True)
+    with pytest.raises(_blk.PackageError, match="both `thumbnails` and `images`"):
+        _blk.metadata(dict(_blk.parse_yml((d / "blocks.yml").read_text()), images=["x.png"]))

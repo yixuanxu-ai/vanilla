@@ -1,4 +1,4 @@
-"""HTTP to the registry (static files on GitHub Pages) and to GitHub's API (logins and uploads). Standard library only."""
+"""HTTP to the blocks registry: its files, and its API for accounts, uploads and ratings. Standard library only."""
 
 import json
 import os
@@ -8,9 +8,7 @@ import urllib.request
 from .._version import __version__
 from ..errors import ConfigError
 
-REGISTRY = "https://yixuanxu-ai.github.io/blocks/"
-REPO = "yixuanxu-ai/blocks"
-API = "https://api.github.com"
+REGISTRY = "https://blocks.yixuan.bot.nu/"
 AGENT = f"vanilla-blocks/{__version__}"
 
 
@@ -22,14 +20,6 @@ def env(name, default=None):
 def registry():
     r = env("REGISTRY", REGISTRY)
     return r if r.endswith("/") else r + "/"
-
-
-def repo():
-    return env("REPO", REPO)
-
-
-def api():
-    return env("GITHUB_API", API).rstrip("/")
 
 
 class NetError(ConfigError):
@@ -61,25 +51,24 @@ def fetch(url, timeout=30, limit=8 << 20, progress=None):
     return data
 
 
-def github(method, path, key, body=None, timeout=30):
-    """GitHub's REST API with the user's key. Returns (json, headers)."""
-    req = urllib.request.Request(api() + path, method=method, data=None if body is None else json.dumps(body).encode(),
-                                 headers={"User-Agent": AGENT, "Accept": "application/vnd.github+json", "Authorization": f"Bearer {key}",
-                                          "X-GitHub-Api-Version": "2022-11-28", "Content-Type": "application/json"})
+def call(method, path, key=None, body=None, timeout=60):
+    """The registry's API (registry()/api/...) with an API key. Returns the JSON answer; a refusal raises NetError with its reason."""
+    headers = {"User-Agent": AGENT, "Accept": "application/json", "Content-Type": "application/json"}
+    if key:
+        headers["Authorization"] = f"Bearer {key}"
+    req = urllib.request.Request(registry() + "api/" + path.lstrip("/"), method=method, headers=headers,
+                                 data=None if body is None else json.dumps(body).encode())
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
-            raw = r.read()
-            return (json.loads(raw) if raw else None), dict(r.headers)
+            raw = r.read(1 << 20)
+            return json.loads(raw) if raw else {}
     except urllib.error.HTTPError as e:
         try:
-            msg = json.loads(e.read()).get("message", "")
+            j = json.loads(e.read(1 << 16))
         except ValueError:
-            msg = ""
-        if e.code == 401:
-            raise NetError("GitHub refused the key.", "it is wrong, revoked or expired.", "blocks login", status=401) from None
-        if e.code in (403, 404) and key:
-            raise NetError(f"GitHub refused {method} {path}: {msg or e.code}.", "the key may lack a permission blocks needs: gist and public_repo.",
-                           "make a key with those scopes, then: blocks login", status=e.code) from None
-        raise NetError(f"GitHub: {method} {path}: HTTP {e.code} {msg}.", status=e.code) from None
+            j = {}
+        if e.code == 401 and key and not j.get("error", "").startswith("wrong name"):
+            raise NetError("the registry refused the key.", "it is wrong, revoked or expired (keys last two weeks).", "blocks login", status=401) from None
+        raise NetError(j.get("error") or f"the registry answered HTTP {e.code}.", j.get("why"), j.get("fix"), status=e.code) from None
     except (urllib.error.URLError, OSError) as e:
-        raise NetError(f"could not reach GitHub: {getattr(e, 'reason', e)}.") from None
+        raise NetError(f"could not reach {registry()}: {getattr(e, 'reason', e)}.", "blocks needs the internet for this.") from None

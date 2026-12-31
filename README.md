@@ -327,7 +327,7 @@ Shapes are checked when the model is created, by running `forward()` once. `VANI
 ## Sharing blocks: blocks
 
 blocks, vanilla's package manager, comes with it. It shares blocks (layers), not models. The registry is
-<https://yixuanxu-ai.github.io/blocks/>.
+<https://blocks.yixuan.bot.nu/>.
 
 ```bash
 blocks pull yixuanxu-ai/conv-blocks@0.1.0
@@ -340,7 +340,7 @@ stem = blocks.ConvBlock(3, 16, stride=2)        # a block from the pulled packag
 ```
 
 To share your own, write classes that subclass `blocks.nn.Block`, describe them in `blocks.yml`, then run `blocks build` (it writes
-`build/` and `dist/<name>-<version>.blk`) and `blocks upload dist/`. Uploads use your GitHub account: `blocks login` saves the key for
+`build/` and `dist/<name>-<version>.blk`) and `blocks upload dist/`. Uploads need a registry account (`blocks signup`); `blocks login` saves its key for
 two weeks. See [the blocks page](https://yixuanxu-ai.github.io/vanilla/blocks.html).
 
 ## Full example: a pedestrian detector
