@@ -29,7 +29,7 @@ Contents: [Why](#why-vanilla) · [Install](#install) · [Models](#models) · [Da
 
 New to machine learning? The website explains every idea in plain words, then has a quickstart and the full documentation: **<https://yixuanxu-ai.github.io/vanilla/>**.
 
-Everything about vanilla and scoop in one file, from the basics to every option: **[docs.md](https://github.com/yixuanxu-ai/vanilla/blob/main/docs.md)**.
+Everything about vanilla and blocks in one file, from the basics to every option: **[docs.md](https://github.com/yixuanxu-ai/vanilla/blob/main/docs.md)**.
 
 Every option of every function is in [docs/reference.md](https://github.com/yixuanxu-ai/vanilla/blob/main/docs/reference.md), every layer in
 [docs/layers.md](https://github.com/yixuanxu-ai/vanilla/blob/main/docs/layers.md).
@@ -324,24 +324,24 @@ at      model.py:12
 
 Shapes are checked when the model is created, by running `forward()` once. `VANILLA_TRACEBACK=1` shows the full traceback.
 
-## Sharing blocks: scoop
+## Sharing blocks: blocks
 
-scoop, vanilla's package manager, comes with it. It shares blocks (layers), not models. The registry is
-<https://yixuanxu-ai.github.io/scoop/>.
+blocks, vanilla's package manager, comes with it. It shares blocks (layers), not models. The registry is
+<https://yixuanxu-ai.github.io/blocks/>.
 
 ```bash
-scoop pull yixuanxu-ai/conv-blocks@0.1.0
+blocks pull yixuanxu-ai/conv-blocks@0.1.0
 ```
 
 ```python
-import vanilla.scoop as scoop
+import vanilla.blocks as blocks
 
-stem = scoop.ConvBlock(3, 16, stride=2)        # a block from the pulled package, in any model
+stem = blocks.ConvBlock(3, 16, stride=2)        # a block from the pulled package, in any model
 ```
 
-To share your own, write classes that subclass `scoop.nn.Block`, describe them in `scoop.yml`, then run `scoop build` (it writes
-`build/` and `dist/<name>-<version>.sop`) and `scoop upload dist/`. Uploads use your GitHub account: `scoop login` saves the key for
-two weeks. See [the scoop page](https://yixuanxu-ai.github.io/vanilla/scoop.html).
+To share your own, write classes that subclass `blocks.nn.Block`, describe them in `blocks.yml`, then run `blocks build` (it writes
+`build/` and `dist/<name>-<version>.blk`) and `blocks upload dist/`. Uploads use your GitHub account: `blocks login` saves the key for
+two weeks. See [the blocks page](https://yixuanxu-ai.github.io/vanilla/blocks.html).
 
 ## Full example: a pedestrian detector
 

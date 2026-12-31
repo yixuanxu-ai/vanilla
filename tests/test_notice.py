@@ -12,7 +12,7 @@ SRC = os.path.dirname(os.path.dirname(os.path.abspath(vanilla.__file__)))  # the
 def run(env):
     e = {k: v for k, v in os.environ.items() if k not in ("NO_COLOR", "FORCE_COLOR", "VANILLA_NO_NOTICE")}
     e.update(env, PYTHONPATH=SRC)
-    return subprocess.run([sys.executable, "-c", "import vanilla, vanilla.nn, vanilla.scoop; print('ok')"], env=e, capture_output=True, text=True)
+    return subprocess.run([sys.executable, "-c", "import vanilla, vanilla.nn, vanilla.blocks; print('ok')"], env=e, capture_output=True, text=True)
 
 
 def test_import_prints_the_notice_once_on_stderr():

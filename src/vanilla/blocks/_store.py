@@ -1,4 +1,4 @@
-"""Where scoop keeps pulled packages and the saved login, and how a pulled package becomes importable."""
+"""Where blocks keeps pulled packages and the saved login, and how a pulled package becomes importable."""
 
 import importlib
 import json
@@ -11,16 +11,17 @@ import time
 import types
 
 from ..errors import ConfigError, FormatError
-from . import _sop
+from . import _blk
 
 KEY_LIFETIME = 14 * 24 * 3600          # a saved key is forgotten after two weeks
 
 
 def _base(kind):
-    if kind == "data" and os.environ.get("VANILLA_SCOOP_HOME"):
-        return os.environ["VANILLA_SCOOP_HOME"]
-    if kind == "config" and os.environ.get("VANILLA_SCOOP_CONFIG"):
-        return os.environ["VANILLA_SCOOP_CONFIG"]
+    # VANILLA_SCOOP_*: the names in vanilla 0.3
+    for var in ("VANILLA_BLOCKS_", "VANILLA_SCOOP_"):
+        v = os.environ.get(var + ("HOME" if kind == "data" else "CONFIG"))
+        if v:
+            return v
     home = os.path.expanduser("~")
     if sys.platform == "win32":
         root = os.environ.get("LOCALAPPDATA" if kind == "data" else "APPDATA") or os.path.join(home, "AppData", "Local")
@@ -29,7 +30,14 @@ def _base(kind):
     else:
         root = os.environ.get("XDG_DATA_HOME" if kind == "data" else "XDG_CONFIG_HOME") or \
             os.path.join(home, ".local", "share" if kind == "data" else ".config")
-    return os.path.join(root, "vanilla", "scoop")
+    new, old = os.path.join(root, "vanilla", "blocks"), os.path.join(root, "vanilla", "scoop")
+    if not os.path.exists(new) and os.path.isdir(old):
+        # pulled packages and the saved login from vanilla 0.3 (when the tool was called scoop) move to the new name
+        try:
+            os.rename(old, new)
+        except OSError:
+            return old
+    return new
 
 
 def home():
@@ -91,14 +99,14 @@ def split_spec(spec):
     m = re.fullmatch(r"\s*([A-Za-z0-9-]+)/([a-z0-9-]+)(?:@([0-9a-z.]+))?\s*", spec or "")
     if not m:
         raise ConfigError(f"{spec!r} is not a package.", "packages are written publisher/package, optionally @version.",
-                          "for example: scoop pull yixuanxu-ai/conv-blocks@0.1.0")
+                          "for example: blocks pull yixuanxu-ai/conv-blocks@0.1.0")
     pub, name, ver = m.group(1).lower(), m.group(2), m.group(3)
-    if not _sop.PUBLISHER.fullmatch(pub) and pub != "local":
+    if not _blk.PUBLISHER.fullmatch(pub) and pub != "local":
         raise ConfigError(f"{pub!r} is not a publisher name.")
     if ver:
         try:
-            _sop.version_key(ver)
-        except _sop.SopError as e:
+            _blk.version_key(ver)
+        except _blk.PackageError as e:
             raise ConfigError(e.message, e.why, e.fix) from None
     return pub, name, ver
 
@@ -112,13 +120,13 @@ def _index_path():
 
 
 def installed():
-    """{'publisher/package': version} of the versions scoop.<Block> uses."""
+    """{'publisher/package': version} of the versions blocks.<Block> uses."""
     return _read_json(_index_path(), {})
 
 
 def install(pub, name, ver, data):
-    """Check a .sop and unpack it into the store; it becomes the version in use."""
-    info, files = _sop.unpack(data)
+    """Check a .blk and unpack it into the store; it becomes the version in use."""
+    info, files = _blk.unpack(data)
     if info["name"] != name or info["version"] != ver:
         raise FormatError(f"the file is {info['name']}@{info['version']}, not {name}@{ver}.")
     target = _dir(pub, name, ver)
@@ -152,7 +160,7 @@ def remove(pub, name, ver=None):
     if ver:
         shutil.rmtree(os.path.join(root, ver), ignore_errors=True)
         if idx.get(key) == ver:
-            left = sorted((v for v in (os.listdir(root) if os.path.isdir(root) else []) if not v.startswith(".")), key=_sop.version_key)
+            left = sorted((v for v in (os.listdir(root) if os.path.isdir(root) else []) if not v.startswith(".")), key=_blk.version_key)
             if left:
                 idx[key] = left[-1]
             else:
@@ -187,7 +195,7 @@ class Package(types.SimpleNamespace):
     """A pulled package: its blocks are attributes."""
 
     def __repr__(self):
-        return f"<scoop package {self.publisher}/{self.name}@{self.version}: {', '.join(self.blocks)}>"
+        return f"<blocks package {self.publisher}/{self.name}@{self.version}: {', '.join(self.blocks)}>"
 
 
 _loaded = {}
@@ -200,19 +208,19 @@ def load(pub, name, ver):
     root = _dir(pub, name, ver)
     info = info_of(pub, name, ver)
     if info is None:
-        raise ConfigError(f"{pub}/{name}@{ver} is not pulled.", None, f"scoop pull {pub}/{name}@{ver}")
+        raise ConfigError(f"{pub}/{name}@{ver} is not pulled.", None, f"blocks pull {pub}/{name}@{ver}")
     for n, h in info["files"].items():                       # the files are as pulled
         with open(os.path.join(root, *n.split("/")), "rb") as f:
-            if _sop.sha256(f.read()) != h:
-                raise FormatError(f"{pub}/{name}@{ver}: {n} was changed after it was pulled.", None, f"pull it again: scoop pull {pub}/{name}@{ver}")
+            if _blk.sha256(f.read()) != h:
+                raise FormatError(f"{pub}/{name}@{ver}: {n} was changed after it was pulled.", None, f"pull it again: blocks pull {pub}/{name}@{ver}")
     return _loaded.setdefault(key, import_sources(os.path.join(root, "src"), info, f"{pub}/{name}@{ver}", (pub, name, ver)))
 
 
 def import_sources(src, info, label, ident):
     """Import a package's sources as one Python package, so `from . import x` works between them."""
     from .. import nn
-    base = "vanilla.scoop._pkg_" + re.sub(r"\W", "_", "__".join(ident))
-    pkg = types.ModuleType(base, f"scoop package {label}")
+    base = "vanilla.blocks._pkg_" + re.sub(r"\W", "_", "__".join(ident))
+    pkg = types.ModuleType(base, f"blocks package {label}")
     pkg.__path__, pkg.__package__ = [src], base
     sys.modules[base] = pkg
     classes = {}
@@ -221,7 +229,7 @@ def import_sources(src, info, label, ident):
             mod = importlib.import_module(f"{base}.{b['file'][:-3].replace('/', '.')}")
             cls = getattr(mod, b["name"], None)
             if not (isinstance(cls, type) and issubclass(cls, nn.Block)) or issubclass(cls, nn.Model):
-                raise FormatError(f"{label}: {b['name']} is not a scoop.nn.Block.")
+                raise FormatError(f"{label}: {b['name']} is not a blocks.nn.Block.")
             classes[b["name"]] = cls
     except FormatError:
         raise

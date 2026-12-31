@@ -33,13 +33,13 @@ SECTIONS = {
     "What is not here yet": "limitations",
 }
 TITLES = {"files": "Saving, loading and ONNX", "errors": "Errors", "pedestrian-detector": "A pedestrian detector", "why": "Why vanilla",
-          "limitations": "What is not here yet", "reference": "API reference", "layers": "Layers", "quickstart": "Quickstart", "releases": "Releases", "basics": "Object detection, explained", "scoop": "Sharing blocks: scoop"}
+          "limitations": "What is not here yet", "reference": "API reference", "layers": "Layers", "quickstart": "Quickstart", "releases": "Releases", "basics": "Object detection, explained", "blocks": "Sharing blocks: blocks"}
 
 TABS = [("Install", "install.html", "install"), ("Learn", "quickstart.html", "learn"), ("API", "reference.html", "api"), ("Resources", "releases.html", "resources")]
 NAV = {
     "learn": [("Object detection, explained", "basics"), ("Quickstart", "quickstart"), ("Guide", [("Models", "models"), ("Data", "data"), ("Training", "training"), ("Quantization", "quantization"),
               ("Fine-tuning", "fine-tuning"), ("Benchmarking", "benchmarking"), ("Inference", "inference"), ("Saving, loading, ONNX", "files"), ("Errors", "errors"),
-                                     ("Sharing blocks: scoop", "scoop")]),
+                                     ("Sharing blocks: blocks", "blocks")]),
               ("Tutorials", [("A pedestrian detector", "pedestrian-detector")]), ("About", [("Why vanilla", "why"), ("What is not here yet", "limitations")])],
     "install": [("Install", "install"), ("Releases", "releases")],
     "api": [("API reference", "reference"), ("Layers", "layers")],

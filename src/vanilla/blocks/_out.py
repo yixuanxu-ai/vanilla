@@ -1,4 +1,4 @@
-"""What scoop prints. The feel of pip (Collecting, Downloading with a bar, Successfully installed), npm (the package report,
+"""What blocks prints. The feel of pip (Collecting, Downloading with a bar, Successfully installed), npm (the package report,
 `ERR!`, a tree for list, a table for search, `+ name@version`) and Chocolatey (a version line first, a tally last).
 Colour only on a terminal, and not with NO_COLOR; ASCII where the terminal cannot show more."""
 
@@ -70,7 +70,7 @@ def say(s="", err=False):
 
 def header():
     """Chocolatey's first line."""
-    say(f"scoop v{__version__}")
+    say(f"blocks v{__version__}")
 
 
 def size(n):
@@ -128,7 +128,7 @@ class Bar:
 
 
 def _notice():
-    return "scoop " + blue("notice")
+    return "blocks " + blue("notice")
 
 
 def report(title, info, files, path, data_len, digest):
@@ -140,7 +140,7 @@ def report(title, info, files, path, data_len, digest):
         say(f"{_notice()} {short(len(b)):>7}  {n}")
     say(f"{_notice()} {rule} Blocks {rule}")
     for b in info["blocks"]:
-        say(f"{_notice()} scoop.{b['signature']}")
+        say(f"{_notice()} blocks.{b['signature']}")
     say(f"{_notice()} {rule} Package details {rule}")
     rows = [("name", info["name"]), ("version", info["version"]), ("filename", path), ("package size", size(data_len)),
             ("sha256", digest), ("total files", str(len(files)))]
@@ -176,8 +176,8 @@ def tree(root, rows):
 
 
 def error(e):
-    """npm's ERR! with vanilla's why and fix. The `at` line is left out: in a command it points into scoop itself."""
-    p = "scoop " + badge("ERR!", "97;41")
+    """npm's ERR! with vanilla's why and fix. The `at` line is left out: in a command it points into blocks itself."""
+    p = "blocks " + badge("ERR!", "97;41")
     print(f"{p} {e.message}", file=sys.stderr)
     if e.why:
         print(f"{p} {dim('why')} {e.why}", file=sys.stderr)
@@ -187,10 +187,10 @@ def error(e):
 
 
 def warn(text):
-    say("scoop " + badge("WARN", "30;43") + f" {text}")
+    say("blocks " + badge("WARN", "30;43") + f" {text}")
 
 
 def tally(verb, done, total, what="packages"):
-    """Chocolatey's last line: scoop pulled 2/2 packages. Green when all of them worked, red when not."""
-    line = f"scoop {verb} {done}/{total} {what}."
+    """Chocolatey's last line: blocks pulled 2/2 packages. Green when all of them worked, red when not."""
+    line = f"blocks {verb} {done}/{total} {what}."
     say(green(line) if done == total else red(line))

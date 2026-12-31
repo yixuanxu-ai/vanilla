@@ -93,13 +93,13 @@ def test_docs_md(tmp_path, monkeypatch):
     scope = {}
     ran = 0
     for code in re.findall(r"```python\n(.*?)```", text, re.S):
-        if re.search(r"scoop\.(?!nn\b)[A-Za-z]", code.replace("import vanilla.scoop as scoop", "")) or re.search(r"\bdata\b", code) or "model.train" in code or "quantize(" in code \
+        if re.search(r"blocks\.(?!nn\b)[A-Za-z]", code.replace("import vanilla.blocks as blocks", "")) or re.search(r"\bdata\b", code) or "model.train" in code or "quantize(" in code \
                 or "..." in code or "load(" in code or "onnx(" in code or "save(" in code or "export_engine(" in code or "infer(" in code or "evaluate(" in code or "benchmark(" in code:
             continue                                      # needs a pulled package, a dataset or a saved file
         if "PedestrianDetector" in code:
             continue                                      # needs conv() from earlier in the file; tested as examples/pedestrians.py
         try:
-            exec("import vanilla\nimport vanilla.nn as nn\nimport vanilla.scoop as scoop\n" + code.replace("model.summary()", ""), scope)
+            exec("import vanilla\nimport vanilla.nn as nn\nimport vanilla.blocks as blocks\n" + code.replace("model.summary()", ""), scope)
         except NameError as e:                            # a snippet that continues from one before it, on stand-in names
             if e.name not in ("data", "base", "mine", "detector", "model", "run", "picture_array", "result", "report", "pkg", "small"):
                 raise
@@ -108,10 +108,10 @@ def test_docs_md(tmp_path, monkeypatch):
             scope.pop("Detector")()
         ran += 1
     assert ran >= 12, ran
-    # every block shown in the scoop part passes the same check as `scoop build`
-    from vanilla.scoop import _sop
-    for code in re.findall(r"```python\n(import vanilla\.scoop as scoop\n\n\nclass .*?)```", text, re.S):
-        assert _sop.check_source(code, "blocks.py", {"blocks"})
+    # every block shown in the blocks part passes the same check as `blocks build`
+    from vanilla.blocks import _blk
+    for code in re.findall(r"```python\n(import vanilla\.blocks as blocks\n\n\nclass .*?)```", text, re.S):
+        assert _blk.check_source(code, "blocks.py", {"blocks"})
     # internal links
     import unicodedata
     def slug(h):

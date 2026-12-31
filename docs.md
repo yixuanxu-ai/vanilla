@@ -2,18 +2,18 @@
   <img src="https://raw.githubusercontent.com/yixuanxu-ai/vanilla/main/assets/vanilla-banner.png" alt="vanilla" width="420">
 </p>
 
-# vanilla and scoop: the complete documentation
+# vanilla and blocks: the complete documentation
 
-This is everything about **vanilla** (the framework for object detectors) and **scoop** (its package manager for blocks) in one file,
+This is everything about **vanilla** (the framework for object detectors) and **blocks** (its package manager, which shares blocks: layers) in one file,
 in the order you need it: plain explanations first, then the guide, then every option.
 
-This file describes **pyvanilla 0.3**. scoop ships with vanilla from 0.3; 0.3 is a beta for now (see [Install](#2-install)).
+This file describes **pyvanilla 0.3**. The blocks tool ships with vanilla from 0.3 (where it was first called *scoop*; that name still works, see [What blocks is](#15-what-blocks-is)); 0.3 is a beta for now (see [Install](#2-install)).
 
 **Contents**
 
 - Part 1, start here: [1. What vanilla is](#1-what-vanilla-is) · [2. Install](#2-install) · [3. Object detection, explained](#3-object-detection-explained) · [4. Quickstart](#4-quickstart)
 - Part 2, the guide: [5. Models](#5-models) · [6. Layers](#6-layers) · [7. Data](#7-data) · [8. Training](#8-training) · [9. Fine-tuning](#9-fine-tuning) · [10. Quantization](#10-quantization) · [11. Measuring](#11-measuring) · [12. Inference](#12-inference) · [13. Saving, loading, ONNX](#13-saving-loading-onnx) · [14. Errors](#14-errors)
-- Part 3, scoop: [15. What scoop is](#15-what-scoop-is) · [16. Using packages](#16-using-packages) · [17. Making a package](#17-making-a-package) · [18. scoop.yml](#18-scoopyml) · [19. Building](#19-building) · [20. Logging in](#20-logging-in-and-api-keys) · [21. Uploading](#21-uploading) · [22. What a block may use](#22-what-a-block-may-use) · [23. The registry and safety](#23-how-the-registry-works-and-how-safe-it-is) · [24. Commands, API and output](#24-scoop-commands-python-api-and-output)
+- Part 3, blocks: [15. What blocks is](#15-what-blocks-is) · [16. Using packages](#16-using-packages) · [17. Making a package](#17-making-a-package) · [18. blocks.yml](#18-blocksyml) · [19. Building](#19-building) · [20. Logging in](#20-logging-in-and-api-keys) · [21. Uploading](#21-uploading) · [22. What a block may use](#22-what-a-block-may-use) · [23. The registry and safety](#23-how-the-registry-works-and-how-safe-it-is) · [24. Commands, API and output](#24-blocks-commands-python-api-and-output)
 - Part 4, reference: [25. API reference](#25-api-reference) · [26. Environment variables](#26-environment-variables) · [27. Tutorial: a pedestrian detector](#27-tutorial-a-pedestrian-detector) · [28. What is not here yet](#28-what-is-not-here-yet) · [29. Glossary](#29-glossary) · [30. Links and license](#30-links-and-license)
 
 ---
@@ -35,7 +35,7 @@ build a detector, train it on your pictures, measure how good it is, make it sma
 - **No silent quality loss.** Everything is computed in float32, and the tests check gradients against float64 PyTorch.
 - **Errors that tell you the fix:** what went wrong, why, what to change, and the line of *your* code.
 - **One file to ship:** a `.vn` file, which vanilla-core can also run on its own, or ONNX for any other runtime.
-- **Shared blocks.** `scoop pull` gets layers other people wrote; `scoop upload` shares yours.
+- **Shared blocks.** `blocks pull` gets layers other people wrote; `blocks upload` shares yours.
 
 This version trains on the **CPU**. GPUs, video and webcams are planned: see [What is not here yet](#28-what-is-not-here-yet).
 
@@ -50,7 +50,7 @@ The package is called **pyvanilla**, and you import it as `vanilla`:
 ```python
 import vanilla
 import vanilla.nn as nn
-import vanilla.scoop as scoop      # from 0.3
+import vanilla.blocks as blocks      # from 0.3
 ```
 
 PyPI also has an unrelated package called `vanilla`, which uses the same import name. Don't install both.
@@ -58,7 +58,7 @@ PyPI also has an unrelated package called `vanilla`, which uses the same import 
 **Platforms.** There are wheels for Linux (x86_64, aarch64), macOS (Apple silicon, Intel) and Windows (x86_64), for Python 3.9 and
 later. Anywhere else, pip builds it from source, which needs [Rust](https://rustup.rs).
 
-**Beta releases** (such as 0.3.0b1, the first with scoop) come from vanilla's own package index:
+**Beta releases** (such as 0.3.0b1, the first with blocks) come from vanilla's own package index:
 
 ```bash
 pip install --pre pyvanilla --index-url https://yixuanxu-ai.github.io/vanilla/
@@ -67,8 +67,8 @@ pip install --pre pyvanilla --index-url https://yixuanxu-ai.github.io/vanilla/
 `pip install pyvanilla==0.3.0b1 --index-url https://yixuanxu-ai.github.io/vanilla/` installs one exact version. The index also has
 every stable release. The [Releases page](https://yixuanxu-ai.github.io/vanilla/releases.html) lists them all.
 
-**The `scoop` command** is installed with the package. On Windows it has the same name as the unrelated
-package manager *Scoop*: if both are installed, the one first on `PATH` wins. `python -m vanilla.scoop` always runs vanilla's.
+**The `blocks` command** is installed with the package; `python -m vanilla.blocks` runs it too. Until the rename it was called
+`scoop`: the `scoop` command, `import vanilla.scoop`, `scoop.yml`, `.sop` files and `SCOOP_*` variables all still work.
 
 ## 3. Object detection, explained
 
@@ -126,7 +126,7 @@ A detector is a **model**: a chain of **layers**, each turning the picture into 
 - The **detection head** (`nn.DetectionHead`) turns the patterns into boxes, classes and scores.
 
 A **block** is a group of layers used as one, such as "convolution, normalisation, activation". You write blocks yourself, or pull
-other people's with [scoop](#15-what-scoop-is). The [Glossary](#29-glossary) has every word.
+other people's with [blocks](#15-what-blocks-is). The [Glossary](#29-glossary) has every word.
 
 ## 4. Quickstart
 
@@ -299,8 +299,8 @@ class Detector(nn.Model):
         return self.head(x)
 ```
 
-This is a good model to start with. [scoop](#16-using-packages) has ready-made versions of such blocks (`scoop.ConvBlock`,
-`scoop.CSPBlock`, ...).
+This is a good model to start with. [blocks](#16-using-packages) has ready-made versions of such blocks (`blocks.ConvBlock`,
+`blocks.CSPBlock`, ...).
 
 ### Small and large objects: several levels
 
@@ -382,7 +382,7 @@ class Refine(nn.Block):
         return self.act(x + self.conv2(y))
 ```
 
-To share a block with other people, put it in a [scoop package](#17-making-a-package).
+To share a block with other people, put it in a [blocks package](#17-making-a-package).
 
 ### The rules of `forward()`
 
@@ -1056,27 +1056,31 @@ Each has `.message`, `.why`, `.fix` and `.at`. `VANILLA_TRACEBACK=1` shows Pytho
 
 ---
 
-# Part 3: scoop
+# Part 3: blocks
 
-## 15. What scoop is
+## 15. What blocks is
 
-**scoop** is vanilla's package manager. It shares **blocks**: layers other people wrote, such as a convolution block, a residual stage
+**blocks** is vanilla's package manager. It shares **blocks**: layers other people wrote, such as a convolution block, a residual stage
 or a pyramid-pooling block, ready to put in your own model. It comes with vanilla (from 0.3), so there is nothing else to install.
 
-- **Blocks, not models.** A package holds one or more blocks. `scoop.nn.Model` doesn't exist: scoop is not a model marketplace, and you
+- **Blocks, not models.** A package holds one or more blocks. `blocks.nn.Model` doesn't exist: the blocks tool is not a model marketplace, and you
   build models from the blocks with `vanilla.nn.Model`.
-- **The registry**, where packages are found and published, is **<https://yixuanxu-ai.github.io/scoop/>**. It is laid out like
+- **The registry**, where packages are found and published, is **<https://yixuanxu-ai.github.io/blocks/>**. It is laid out like
   pypi.org: search, a page per package with its README, blocks, versions and files.
 - **Names** are `publisher/package@version`. The publisher is the GitHub account that uploaded the package.
-- **A package file** is a `.sop`: the sources, a README and the metadata, checksummed.
+- **A package file** is a `.blk`: the sources, a README and the metadata, checksummed.
+- **Its old name.** Until the rename it was called *scoop* (pyvanilla 0.3.0). Everything made then keeps working: the `scoop`
+  command (it says it is `blocks` now), `import vanilla.scoop as scoop` in published packages, `scoop.yml` (read as `blocks.yml`, with
+  a warning), `.sop` files (the same format as `.blk`) and the `SCOOP_*` variables. Pulled packages and a saved login move to the new
+  folder by themselves.
 
 The whole round trip:
 
 ```bash
-scoop pull yixuanxu-ai/conv-blocks@0.1.0      # use someone's blocks
-scoop init my-blocks                          # start your own package
-scoop build                                   # check it and make dist/my-blocks-0.1.0.sop
-scoop upload dist/                            # publish it as <your GitHub name>/my-blocks@0.1.0
+blocks pull yixuanxu-ai/conv-blocks@0.1.0      # use someone's blocks
+blocks init my-blocks                          # start your own package
+blocks build                                   # check it and make dist/my-blocks-0.1.0.blk
+blocks upload dist/                            # publish it as <your GitHub name>/my-blocks@0.1.0
 ```
 
 ## 16. Using packages
@@ -1086,49 +1090,49 @@ scoop upload dist/                            # publish it as <your GitHub name>
 In a terminal, pull a package once:
 
 ```bash
-scoop pull yixuanxu-ai/conv-blocks@0.1.0      # one version
-scoop pull yixuanxu-ai/conv-blocks            # the latest release (pre-releases only if there is nothing else)
-scoop pull a/x b/y@1.2.0                      # several at once
+blocks pull yixuanxu-ai/conv-blocks@0.1.0      # one version
+blocks pull yixuanxu-ai/conv-blocks            # the latest release (pre-releases only if there is nothing else)
+blocks pull a/x b/y@1.2.0                      # several at once
 ```
 
 ```text
-scoop v0.3.0b1
+blocks v0.3.0b1
 Collecting yixuanxu-ai/conv-blocks@0.1.0
-  Downloading conv-blocks-0.1.0.sop (2.8 kB)
+  Downloading conv-blocks-0.1.0.blk (2.8 kB)
   100%|████████████████████| 2.8/2.8 kB [00:00<00:00, 25.5 kB/s]
   Verifying sha256 ... ok
   Checking the code ... ok (4 blocks)
 Installing collected packages: yixuanxu-ai/conv-blocks
 Successfully installed yixuanxu-ai/conv-blocks@0.1.0
-  use: scoop.ConvBlock, scoop.Bottleneck, scoop.CSPBlock, scoop.SPPF
+  use: blocks.ConvBlock, blocks.Bottleneck, blocks.CSPBlock, blocks.SPPF
 
-scoop pulled 1/1 packages.
+blocks pulled 1/1 packages.
 ```
 
-A pull downloads the `.sop`, checks its size and SHA-256 against the registry, checks the code again (see
+A pull downloads the `.blk`, checks its size and SHA-256 against the registry, checks the code again (see
 [What a block may use](#22-what-a-block-may-use)), and installs it for your user. A package you already have prints
 `Requirement already satisfied`. Pulling another version of the same package makes that version the one in use; the others stay
 installed.
 
 ### Use
 
-After a pull, the package's blocks are part of `scoop`, by name:
+After a pull, the package's blocks are part of `blocks`, by name:
 
 ```python
 import vanilla
 import vanilla.nn as nn
-import vanilla.scoop as scoop
+import vanilla.blocks as blocks
 
 
 class Detector(nn.Model):
     def __init__(self):
         super().__init__(name="shapes", input=[3, 128, 128])
         self.backbone = nn.Sequential(
-            scoop.ConvBlock(3, 16, stride=2),
-            scoop.ConvBlock(16, 32, stride=2),
-            scoop.CSPBlock(32, 32, n=1),
-            scoop.ConvBlock(32, 64, stride=2),
-            scoop.SPPF(64, 64),
+            blocks.ConvBlock(3, 16, stride=2),
+            blocks.ConvBlock(16, 32, stride=2),
+            blocks.CSPBlock(32, 32, n=1),
+            blocks.ConvBlock(32, 64, stride=2),
+            blocks.SPPF(64, 64),
         )
         self.head = nn.DetectionHead(in_ch=64)
 
@@ -1144,69 +1148,93 @@ model.save("shapes.vn", training=False)
 
 - **Pulled blocks are ordinary blocks:** they mix with `nn` layers, train, quantize and export like any other layer.
 - **Saved models don't need the package:** a `.vn` file holds its layers, so it loads even where the package was never pulled.
-- **Two packages with the same block name:** `scoop.ConvBlock` is then ambiguous, and the error says which packages have it. Choose with
-  `scoop.get("yixuanxu-ai/conv-blocks").ConvBlock`, or `scoop.get("publisher/package@1.0.0")` for an exact version.
-- **A block you haven't pulled:** the error suggests near names (*did you mean scoop.ConvBlock?*) or where to search.
-- **In Python:** `scoop.pull("publisher/package@version")` pulls from a script and returns the package; its blocks are attributes
+- **Two packages with the same block name:** `blocks.ConvBlock` is then ambiguous, and the error says which packages have it. Choose with
+  `blocks.get("yixuanxu-ai/conv-blocks").ConvBlock`, or `blocks.get("publisher/package@1.0.0")` for an exact version.
+- **A block you haven't pulled:** the error suggests near names (*did you mean blocks.ConvBlock?*) or where to search.
+- **In Python:** `blocks.pull("publisher/package@version")` pulls from a script and returns the package; its blocks are attributes
   (`pkg.ConvBlock`) and `pkg.blocks` lists them.
 
 ### List, remove, search
 
 ```text
-$ scoop list
-scoop v0.3.0b1
-~/.local/share/vanilla/scoop
+$ blocks list
+blocks v0.3.0b1
+~/.local/share/vanilla/blocks
 └── yixuanxu-ai/conv-blocks@0.1.0  ConvBlock, Bottleneck, CSPBlock, SPPF
 1 package pulled.
 
-$ scoop search conv
-scoop v0.3.0b1
+$ blocks search conv
+blocks v0.3.0b1
 NAME                    | DESCRIPTION              | AUTHOR    | DATE       | VERSION | BLOCKS
 yixuanxu-ai/conv-blocks | ConvBlock, Bottleneck, … | Yixuan Xu | 2026-12-27 | 0.1.0   | ConvBlock, Bottleneck, CSPBlock, SPPF
 1 package found.
 
-$ scoop remove yixuanxu-ai/conv-blocks          # every version; or publisher/package@version for one
+$ blocks remove yixuanxu-ai/conv-blocks          # every version; or publisher/package@version for one
 ```
 
-Search matches package names, descriptions, authors, keywords and block names. The registry website has the same search.
+Search matches package names, descriptions, authors, keywords and block names. The registry website has the same search, and
+its discover page lists the blocks of the day (picked at random each day, the same for everyone), the top rated, trending, new and
+rising packages.
+
+### Update
+
+```text
+$ blocks outdated
+PACKAGE                   VERSION  LATEST
+yixuanxu-ai/conv-blocks   0.1.0    0.2.0
+$ blocks update                                    # every pulled package; or: blocks update publisher/package
+Updating yixuanxu-ai/conv-blocks: 0.1.0 -> 0.2.0
+...
+Successfully installed yixuanxu-ai/conv-blocks@0.2.0
+```
+
+`blocks update` pulls the newest release of each pulled package (`--pre` includes pre-releases). The old version stays on disk, so
+`blocks pull publisher/package@<old>` goes back without a download.
+
+### Rate
+
+`blocks rate publisher/package 4 -m "Fast and well documented."` rates a package, 1 to 5 stars, with an optional review of at most
+1000 characters. It needs a login, as uploads do. Each GitHub account has one rating per package: rating again replaces yours, and 0
+stars takes it back. Accounts must be a week old, and publishers (and an organization's members) don't rate their own packages. The
+package's page has the same stars: they open the rating as a GitHub issue.
 
 ### Where packages are kept
 
 | System | Folder |
 |---|---|
-| Linux | `~/.local/share/vanilla/scoop` (or under `$XDG_DATA_HOME`) |
-| macOS | `~/Library/Application Support/vanilla/scoop` |
-| Windows | `%LOCALAPPDATA%\vanilla\scoop` |
+| Linux | `~/.local/share/vanilla/blocks` (or under `$XDG_DATA_HOME`) |
+| macOS | `~/Library/Application Support/vanilla/blocks` |
+| Windows | `%LOCALAPPDATA%\vanilla\blocks` |
 
-`VANILLA_SCOOP_HOME` puts them elsewhere. Each file's SHA-256 is checked again whenever a package is loaded, so a pulled package that
+`VANILLA_BLOCKS_HOME` puts them elsewhere. Each file's SHA-256 is checked again whenever a package is loaded, so a pulled package that
 was changed on disk is reported.
 
 ## 17. Making a package
 
 ```bash
-scoop init my-blocks          # writes scoop.yml, blocks.py and README.md here, to edit (nothing is overwritten)
+blocks init my-blocks          # writes blocks.yml, blocks.py and README.md here, to edit (nothing is overwritten)
 ```
 
-A package is one or more **blocks**: classes that subclass `scoop.nn.Block`. `scoop.nn` is `vanilla.nn` without `Model`.
+A package is one or more **blocks**: classes that subclass `blocks.nn.Block`. `blocks.nn` is `vanilla.nn` without `Model`.
 
 ```python
-import vanilla.scoop as scoop
+import vanilla.blocks as blocks
 
 
-class ConvBlock(scoop.nn.Block):
+class ConvBlock(blocks.nn.Block):
     """A 3x3 convolution, batch normalisation and SiLU."""
 
     def __init__(self, in_ch, out_ch, stride=1):
         super().__init__()
-        self.conv = scoop.nn.Conv2D(in_ch, out_ch, kernel_size=3, stride=stride, bias=False)
-        self.bn = scoop.nn.BatchNorm(out_ch)
-        self.act = scoop.nn.SiLU()
+        self.conv = blocks.nn.Conv2D(in_ch, out_ch, kernel_size=3, stride=stride, bias=False)
+        self.bn = blocks.nn.BatchNorm(out_ch)
+        self.act = blocks.nn.SiLU()
 
     def forward(self, x):
         return self.act(self.bn(self.conv(x)))
 
 
-class Residual(scoop.nn.Block):
+class Residual(blocks.nn.Block):
     """Two ConvBlocks with the input added back."""
 
     def __init__(self, ch):
@@ -1218,19 +1246,19 @@ class Residual(scoop.nn.Block):
         return x + self.b(self.a(x))
 ```
 
-- **Blocks:** every public class that subclasses `scoop.nn.Block` (or `scoop.nn.Sequential`, or another block of the package) is a block
+- **Blocks:** every public class that subclasses `blocks.nn.Block` (or `blocks.nn.Sequential`, or another block of the package) is a block
   of the package. Names start with a capital letter (CapWords, like `ConvBlock`); a name that starts with `_` stays private.
-- **What users see:** the block's docstring and the options of its `__init__` are shown on the package's page and in `scoop build`.
+- **What users see:** the block's docstring and the options of its `__init__` are shown on the package's page and in `blocks build`.
 - **Several files:** a package may have several source files, and they may import each other: `from . import layers`, or
   `from .layers import Conv`.
-- **Reserved names:** a block can't use one of scoop's own names (`Block`, `Sequential`, `nn`, `pull`, `build`, `upload`, `login`,
-  `logout`, `whoami`, `get`, `installed`, `remove`, `search`, `init`, `Package`, `ScoopError`).
-- **The rules:** the code follows the rules in [What a block may use](#22-what-a-block-may-use). `scoop build` tells you the line if
+- **Reserved names:** a block can't use one of the blocks module's own names (`Block`, `Sequential`, `nn`, `pull`, `build`, `upload`, `login`,
+  `logout`, `whoami`, `get`, `installed`, `remove`, `search`, `init`, `Package`, `BlocksError`, `ScoopError`).
+- **The rules:** the code follows the rules in [What a block may use](#22-what-a-block-may-use). `blocks build` tells you the line if
   something isn't allowed.
 
-## 18. scoop.yml
+## 18. blocks.yml
 
-`scoop.yml` describes the package. It sits next to the sources.
+`blocks.yml` describes the package. It sits next to the sources.
 
 ```yaml
 name: conv-blocks                  # lower case, digits and dashes, at most 64
@@ -1258,66 +1286,68 @@ vanilla: ">=0.3"                   # the vanilla it needs: >=, == or ~=
 | `repo`, `whitepaper`, `homepage` | | links, which must be `https://` |
 | `keywords` | | at most 20, each at most 40 characters |
 | `readme` | | default `README.md`, if there is one |
-| `vanilla` | | the vanilla version required; `scoop pull` refuses an older vanilla, and says how to update |
+| `vanilla` | | the vanilla version required; `blocks pull` refuses an older vanilla, and says how to update |
+| `logo` | | a picture shown beside the package in the registry's lists: PNG, JPEG or WebP, at most 512 KiB, 16 to 4096 pixels a side (square, 256 px, looks best) |
+| `images` | | up to 6 pictures for the package's page, as for `logo`; the first is shown large, the rest as thumbnails |
 
 The file is a simple form of YAML: `key: value`, `key: [a, b]`, or `key:` followed by `  - item` lines. `#` starts a comment, and values
-may be quoted. Unknown fields, tabs and unclosed quotes are errors that give the line. A `LICENSE` file next to `scoop.yml` goes into
+may be quoted. Unknown fields, tabs and unclosed quotes are errors that give the line. A `LICENSE` file next to `blocks.yml` goes into
 the package too.
 
 ## 19. Building
 
 ```text
-$ scoop build
-scoop v0.3.0b1
-Building my-blocks@0.1.0 from ./scoop.yml
+$ blocks build
+blocks v0.3.0b1
+Building my-blocks@0.1.0 from ./blocks.yml
   Checking the code ... ok
   Importing the blocks ... ok
 
-scoop notice my-blocks@0.1.0
-scoop notice === Package contents ===
-scoop notice    131B  README.md
-scoop notice    645B  sop.json
-scoop notice    448B  src/blocks.py
-scoop notice === Blocks ===
-scoop notice scoop.ConvBlock(in_ch, out_ch, stride=1)
-scoop notice === Package details ===
-scoop notice name:         my-blocks
-scoop notice version:      0.1.0
-scoop notice filename:     ./dist/my-blocks-0.1.0.sop
-scoop notice package size: 1.1 kB
-scoop notice sha256:       88a4d6f71e02c16fea805968c26e1965d12605c8bac4569ec5e772c4969ef375
-scoop notice total files:  3
+blocks notice my-blocks@0.1.0
+blocks notice === Package contents ===
+blocks notice    131B  README.md
+blocks notice    645B  sop.json
+blocks notice    448B  src/blocks.py
+blocks notice === Blocks ===
+blocks notice blocks.ConvBlock(in_ch, out_ch, stride=1)
+blocks notice === Package details ===
+blocks notice name:         my-blocks
+blocks notice version:      0.1.0
+blocks notice filename:     ./dist/my-blocks-0.1.0.blk
+blocks notice package size: 1.1 kB
+blocks notice sha256:       88a4d6f71e02c16fea805968c26e1965d12605c8bac4569ec5e772c4969ef375
+blocks notice total files:  3
 
-Successfully built ./dist/my-blocks-0.1.0.sop
-  try it: scoop pull ./dist/my-blocks-0.1.0.sop    publish it: scoop upload ./dist
+Successfully built ./dist/my-blocks-0.1.0.blk
+  try it: blocks pull ./dist/my-blocks-0.1.0.blk    publish it: blocks upload ./dist
 ```
 
-`scoop build [folder]` does four things:
+`blocks build [folder]` does four things:
 
-1. Checks `scoop.yml` and the code (see [What a block may use](#22-what-a-block-may-use)).
-2. Imports the blocks, to make sure they are real `scoop.nn.Block`s.
+1. Checks `blocks.yml` and the code (see [What a block may use](#22-what-a-block-may-use)).
+2. Imports the blocks, to make sure they are real `blocks.nn.Block`s.
 3. Writes **`build/<name>-<version>/`**: the files that go into the package, to look at.
-4. Writes **`dist/<name>-<version>.sop`**: the package.
+4. Writes **`dist/<name>-<version>.blk`**: the package.
 
 **Builds are reproducible:** the same sources always give the same bytes, and so the same SHA-256.
 
-**Try it before uploading:** `scoop pull dist/my-blocks-0.1.0.sop` installs your file as `local/my-blocks`, so you can use
-`scoop.ConvBlock` in a model exactly as others will.
+**Try it before uploading:** `blocks pull dist/my-blocks-0.1.0.blk` installs your file as `local/my-blocks`, so you can use
+`blocks.ConvBlock` in a model exactly as others will.
 
 **Limits:** a package is at most 1 MiB, each file at most 256 KiB, and at most 64 files. Packages hold source code, not weights.
 
-### The .sop format
+### The .blk format
 
-A `.sop` file is a zip archive written the same way every time (sorted entries, fixed dates):
+A `.blk` file is a zip archive written the same way every time (sorted entries, fixed dates):
 
 | Entry | |
 |---|---|
-| `sop.json` | the metadata: scoop.yml's fields, the blocks (name, file, signature, docstring) and the SHA-256 of every other file |
+| `sop.json` | the metadata: blocks.yml's fields, the blocks (name, file, signature, docstring) and the SHA-256 of every other file |
 | `src/<file>.py` | the sources |
 | `README.md` | optional, shown on the registry |
 | `LICENSE` | optional |
 
-When a `.sop` is read (by `scoop pull` and by the registry), it's checked completely:
+When a `.blk` is read (by `blocks pull` and by the registry), it's checked completely:
 
 - only those entries, with no paths that climb out,
 - every checksum,
@@ -1326,54 +1356,60 @@ When a `.sop` is read (by `scoop pull` and by the registry), it's checked comple
 
 ## 20. Logging in and API keys
 
-Uploading needs a login. **scoop accounts are GitHub accounts**, so there is no password to make; packages are published under your
+Uploading needs a login. **blocks accounts are GitHub accounts**, so there is no password to make; packages are published under your
 GitHub name.
 
 ```text
-$ scoop login
+$ blocks login
 Use your GitHub CLI login? [Y/n]
 Logged in as you on https://github.com.
 The key is saved for your user until 2027-01-10 (two weeks).
 ```
 
-- **If the [GitHub CLI](https://cli.github.com) is logged in,** scoop offers to use its login.
+- **If the [GitHub CLI](https://cli.github.com) is logged in,** blocks offers to use its login.
 - **Otherwise** it asks for an **API key**: a GitHub token with the `gist` and `public_repo` scopes. Make one at
-  <https://github.com/settings/tokens/new?scopes=gist,public_repo&description=scoop>, or from the registry's Log in page. Give it an
+  <https://github.com/settings/tokens/new?scopes=gist,public_repo&description=blocks>, or from the registry's Log in page. Give it an
   expiry.
-- **Uploading while logged out:** `scoop upload` asks for a key, then saves it.
+- **Uploading while logged out:** `blocks upload` asks for a key, then saves it.
 - **The key is checked when it's saved:** a wrong key, or one without those two scopes, is refused with what to fix.
-- **It's forgotten after two weeks.** The saved key lasts 14 days; then scoop deletes it and warns `scoop WARN the saved key was two weeks
-  old`, so log in again. `scoop whoami` shows who you are and when the key expires. `scoop logout` deletes it now.
-- **It's private to you:** stored only readable by your user (mode 600) in `credentials.json`, in `~/.config/vanilla/scoop` on Linux,
-  `~/Library/Application Support/vanilla/scoop` on macOS and `%APPDATA%\vanilla\scoop` on Windows. `VANILLA_SCOOP_CONFIG` moves it.
-- **CI and scripts:** set **`SCOOP_API_KEY`**. A key from the environment is used as it is and never saved. `scoop login --key-stdin`
+- **It's forgotten after two weeks.** The saved key lasts 14 days; then blocks deletes it and warns `blocks WARN the saved key was two weeks
+  old`, so log in again. `blocks whoami` shows who you are and when the key expires. `blocks logout` deletes it now.
+- **It's private to you:** stored only readable by your user (mode 600) in `credentials.json`, in `~/.config/vanilla/blocks` on Linux,
+  `~/Library/Application Support/vanilla/blocks` on macOS and `%APPDATA%\vanilla\blocks` on Windows. `VANILLA_BLOCKS_CONFIG` moves it.
+- **CI and scripts:** set **`BLOCKS_API_KEY`**. A key from the environment is used as it is and never saved. `blocks login --key-stdin`
   reads a key from standard input (so it isn't in your shell history), and `--no-gh` skips the GitHub CLI question.
 
 ## 21. Uploading
 
 ```text
-$ scoop upload dist/
-scoop v0.3.0b1
-Uploading distributions to https://yixuanxu-ai.github.io/scoop/ as you
-Uploading my-blocks-0.1.0.sop
+$ blocks upload dist/
+blocks v0.3.0b1
+Uploading distributions to https://yixuanxu-ai.github.io/blocks/ as you
+Uploading my-blocks-0.1.0.blk
   100%|████████████████████| 1.1/1.1 kB [00:00<00:00, 9.8 kB/s]
-  Waiting for the registry's checks (https://github.com/yixuanxu-ai/scoop/issues/7)
+  Waiting for the registry's checks (https://github.com/yixuanxu-ai/blocks/issues/7)
   Checks passed ... ok
 + you/my-blocks@0.1.0
 View at:
-https://yixuanxu-ai.github.io/scoop/p/you/my-blocks/0.1.0/
+https://yixuanxu-ai.github.io/blocks/p/you/my-blocks/0.1.0/
 
-scoop published 1/1 packages.
+blocks published 1/1 packages.
 ```
 
-`scoop upload [dist/]` publishes every `.sop` in the folder (or one file) as `<your GitHub name>/<name>@<version>`.
+`blocks upload [dist/]` publishes every `.blk` in the folder (or one file) as `<your GitHub name>/<name>@<version>`, with its
+pictures (`dist/<name>-<version>.media/`, made by `blocks build` from `logo` and `images`; they stay out of the `.blk`).
+
+- **Organizations:** `blocks upload dist/ --org my-lab` publishes as `my-lab/<name>@<version>`. Any GitHub organization can publish this
+  way, with nothing to sign up for: the registry checks with GitHub that you are a **public** member of it. Each version's page says which
+  member uploaded it.
+- **Updating a package** is publishing a new version: raise `version`, build, upload. Users get it with `blocks update`.
 
 - **Checked first:** every file is checked on your machine before anything is sent.
 - **Speed:** publishing usually takes under a minute, and the package's page appears a minute or two later. If the registry hasn't
-  answered after 5 minutes (`--wait 300`), scoop warns and points to the issue where the answer will appear.
+  answered after 5 minutes (`--wait 300`), blocks warns and points to the issue where the answer will appear.
 - **A published version never changes.** Uploading the same version again is refused before anything is sent. To fix something, raise
-  the version in `scoop.yml`, build and upload again.
-- **Pre-releases** (`0.2.0b1`) are published like any version. `scoop pull publisher/package` without a version picks the latest
+  the version in `blocks.yml`, build and upload again.
+- **Pre-releases** (`0.2.0b1`) are published like any version. `blocks pull publisher/package` without a version picks the latest
   release.
 - **If the registry refuses a package,** the error gives its reason, why and fix, like every vanilla error.
 
@@ -1381,7 +1417,7 @@ scoop published 1/1 packages.
 
 A block's code may use:
 
-- `vanilla.scoop` and `vanilla.nn` (the public layers: what [Layers](#6-layers) lists), and the package's own modules;
+- `vanilla.blocks` and `vanilla.nn` (the public layers: what [Layers](#6-layers) lists), and the package's own modules;
 - the pure standard modules `math`, `typing`, `functools`, `itertools`, `collections` (and `collections.abc`), `dataclasses`, `enum`,
   `numbers` and `abc`, through their public names.
 
@@ -1392,119 +1428,125 @@ It may not use:
 - **Python's internals:** dunder attributes such as `__class__`, `__globals__` and `__subclasses__` (`__init__`, `__name__`,
   `__doc__` and the like are fine), frame and generator attributes (`gi_frame`, `f_globals`, ...), or strings that name them;
 - `getattr`/`hasattr` with anything but a plain attribute name in quotes (to choose an activation by name, use
-  `scoop.nn.Activation(name)`);
+  `blocks.nn.Activation(name)`);
 - private attributes of other objects (`self._x` is fine, `other._x` is not);
-- a module as a value (`s = scoop`): modules are only used as `module.name`;
+- a module as a value (`s = blocks`): modules are only used as `module.name`;
 - `global` or `nonlocal`;
 - code at the top level beyond imports, classes, functions, constants and docstrings: nothing that runs when the package is imported;
 - `Model`, from anywhere.
 
 ```text
-$ scoop build
-scoop ERR! blocks.py:15: `import os` is not allowed.
-scoop ERR! why scoop packages hold layers only: vanilla.nn, vanilla.scoop, and the pure standard modules abc, collections, ...
+$ blocks build
+blocks ERR! blocks.py:15: `import os` is not allowed.
+blocks ERR! why blocks packages hold layers only: vanilla.nn, vanilla.blocks, and the pure standard modules abc, collections, ...
 ```
 
 ## 23. How the registry works, and how safe it is
 
 The registry has no server of its own. It is the website plus the GitHub repository
-[yixuanxu-ai/scoop](https://github.com/yixuanxu-ai/scoop):
+[yixuanxu-ai/blocks](https://github.com/yixuanxu-ai/blocks):
 
-1. `scoop upload` puts the `.sop` in a **secret gist** of yours, and opens an **issue** titled `publish <you>/<name>@<version>` that
+1. `blocks upload` puts the `.blk` in a **secret gist** of yours, and opens an **issue** titled `publish <you>/<name>@<version>` that
    names the gist, the size and the SHA-256.
 2. A GitHub Actions workflow checks:
    - that the issue's author is the publisher in the title, and owns the gist;
    - that the file matches the size and SHA-256;
-   - that the package passes the same checks as `scoop build` (the code is read, never run);
+   - that the package passes the same checks as `blocks build` (the code is read, never run);
    - that the version is new.
 3. It stores the file in the repository's `registry` branch, answers on the issue, closes it and rebuilds the website. Then
-   `scoop upload` deletes the gist.
+   `blocks upload` deletes the gist.
 
 **The data is public:**
 
-- `api/index.json` lists every package, at <https://yixuanxu-ai.github.io/scoop/api/index.json>.
+- `api/index.json` lists every package, at <https://yixuanxu-ai.github.io/blocks/api/index.json>.
 - `api/<publisher>/<name>.json` gives each package's versions, hashes and metadata.
-- `files/<publisher>/<name>/<name>-<version>.sop` are the files.
+- `files/<publisher>/<name>/<name>-<version>.blk` are the files.
 
 **Verified and unverified details.** The publisher is verified: it is the GitHub account that uploaded the package. Everything in
-`scoop.yml` (author, license, links) is what the package says, and the package's page shows it under *Unverified details*, as
+`blocks.yml` (author, license, links) is what the package says, and the package's page shows it under *Unverified details*, as
 pypi.org does.
 
 **How safe is a package?**
 
-- **Checked three times:** the code passes the rules in [What a block may use](#22-what-a-block-may-use) at `scoop build`, when the
-  registry receives it, and at `scoop pull`.
+- **Checked three times:** the code passes the rules in [What a block may use](#22-what-a-block-may-use) at `blocks build`, when the
+  registry receives it, and at `blocks pull`.
 - **Checksums:** every download is checked against the registry's SHA-256, and files are checked again whenever a package is loaded.
 - **Immutable:** published versions never change.
 
 The rules are a **filter, not a sandbox**: they keep a block to layers, but can't prove a package harmless. As with any package
 manager, pull packages from publishers you trust, and report anything suspicious in an
-[issue](https://github.com/yixuanxu-ai/scoop/issues/new).
+[issue](https://github.com/yixuanxu-ai/blocks/issues/new).
 
-## 24. scoop commands, Python API and output
+## 24. blocks commands, Python API and output
 
 ### Commands
 
 | Command | |
 |---|---|
-| `scoop pull <publisher/package[@version]> ...` | download, check and install; without a version, the latest release. A path to a `.sop` installs it as `local/<name>` |
-| `scoop list` | the pulled packages, with their blocks |
-| `scoop remove <publisher/package[@version]> ...` | every version, or the one given |
-| `scoop search [text]` | search the registry |
-| `scoop init <name> [folder]` | start a package: `scoop.yml`, `blocks.py`, `README.md` |
-| `scoop build [folder]` | check and pack: `build/` and `dist/<name>-<version>.sop` |
-| `scoop upload [dist/] [--wait 300]` | publish under your GitHub name |
-| `scoop login [--key-stdin] [--no-gh]` | save a key for two weeks |
-| `scoop logout` | forget the saved key |
-| `scoop whoami` | who you are logged in as, and until when |
-| `scoop --version` | |
+| `blocks pull <publisher/package[@version]> ...` | download, check and install; without a version, the latest release. A path to a `.blk` installs it as `local/<name>` |
+| `blocks list` | the pulled packages, with their blocks |
+| `blocks remove <publisher/package[@version]> ...` | every version, or the one given |
+| `blocks outdated` | the pulled packages that have a newer release |
+| `blocks update [publisher/package ...] [--pre]` | pull the newest release of pulled packages (all, or those given) |
+| `blocks rate <publisher/package> <0-5> [-m review]` | rate a package; 0 takes your rating back |
+| `blocks search [text]` | search the registry |
+| `blocks init <name> [folder]` | start a package: `blocks.yml`, `blocks.py`, `README.md` |
+| `blocks build [folder]` | check and pack: `build/` and `dist/<name>-<version>.blk` |
+| `blocks upload [dist/] [--wait 300] [--org <org>]` | publish under your GitHub name, or an organization you are a public member of |
+| `blocks login [--key-stdin] [--no-gh]` | save a key for two weeks |
+| `blocks logout` | forget the saved key |
+| `blocks whoami` | who you are logged in as, and until when |
+| `blocks --version` | |
 
-`python -m vanilla.scoop ...` is the same as `scoop ...`. The exit status is 0 on success and 1 on an error. For `upload`, it is 2 when
+`python -m vanilla.blocks ...` is the same as `blocks ...`. The exit status is 0 on success and 1 on an error. For `upload`, it is 2 when
 the registry hasn't answered yet.
 
 ### Python API
 
 ```python
-import vanilla.scoop as scoop
+import vanilla.blocks as blocks
 
-pkg = scoop.pull("yixuanxu-ai/conv-blocks@0.1.0")       # returns the package; quiet=True prints nothing
+pkg = blocks.pull("yixuanxu-ai/conv-blocks@0.1.0")       # returns the package; quiet=True prints nothing
 pkg.ConvBlock, pkg.blocks, pkg.version
-scoop.ConvBlock                                          # a block of a pulled package, by name
-scoop.get("yixuanxu-ai/conv-blocks")                     # a pulled package (the version in use, or @version)
-scoop.installed()                                        # {"yixuanxu-ai/conv-blocks": "0.1.0"}
-scoop.remove("yixuanxu-ai/conv-blocks")
-scoop.search("conv")                                     # a list of dicts from the registry's index
-scoop.init("my-blocks", path=".")                        # the files it wrote
-scoop.build(".")                                         # the path of the .sop
-scoop.upload("dist", wait=300)                           # one result per file: {"ok": True, "url": ...}
-scoop.login(key=None)                                    # the user name
-scoop.logout(); scoop.whoami()                           # whoami: (user, expiry) or None
-scoop.nn                                                 # vanilla.nn without Model
+blocks.ConvBlock                                          # a block of a pulled package, by name
+blocks.get("yixuanxu-ai/conv-blocks")                     # a pulled package (the version in use, or @version)
+blocks.installed()                                        # {"yixuanxu-ai/conv-blocks": "0.1.0"}
+blocks.remove("yixuanxu-ai/conv-blocks")
+blocks.outdated()                                         # {"yixuanxu-ai/conv-blocks": ("0.1.0", "0.2.0")}
+blocks.update()                                           # or update("publisher/package", pre=True); returns what changed
+blocks.rate("yixuanxu-ai/conv-blocks", 5, "Works well.")  # 0 stars takes it back
+blocks.search("conv")                                     # a list of dicts from the registry's index
+blocks.init("my-blocks", path=".")                        # the files it wrote
+blocks.build(".")                                         # the path of the .blk
+blocks.upload("dist", wait=300, org=None)                 # one result per file: {"ok": True, "url": ...}
+blocks.login(key=None)                                    # the user name
+blocks.logout(); blocks.whoami()                           # whoami: (user, expiry) or None
+blocks.nn                                                 # vanilla.nn without Model
 ```
 
 ### Output
 
-scoop's output follows pip, npm and Chocolatey:
+The blocks tool's output follows pip, npm and Chocolatey:
 
-- **Chocolatey:** a version line first, and a tally last (`scoop pulled 1/1 packages.`, in green when everything worked, in red when not).
+- **Chocolatey:** a version line first, and a tally last (`blocks pulled 1/1 packages.`, in green when everything worked, in red when not).
 - **pip:** `Collecting` / `Downloading` / `Installing collected packages` / `Successfully installed`.
-- **npm:** the build report as `scoop notice` lines, `list` as a tree, `search` as a table, `+ publisher/package@version` after
-  publishing, and errors as `scoop ERR!` (white on red) with vanilla's *why* and *fix*. Warnings are `scoop WARN` (black on yellow).
+- **npm:** the build report as `blocks notice` lines, `list` as a tree, `search` as a table, `+ publisher/package@version` after
+  publishing, and errors as `blocks ERR!` (white on red) with vanilla's *why* and *fix*. Warnings are `blocks WARN` (black on yellow).
 - **The download bar** is vanilla's own: yellow while it runs, green when it's done.
 
 Colour is used only on a terminal. `NO_COLOR` turns it off, and `FORCE_COLOR=1` turns it on anywhere (in CI logs, for example).
 Terminals without Unicode get `#`, `+--` and `~` in place of the bar, tree and ellipsis.
 
-### scoop's environment variables
+### The blocks tool's environment variables
 
 | Variable | |
 |---|---|
-| `SCOOP_API_KEY` | an API key to use without saving it (for CI) |
-| `VANILLA_SCOOP_HOME` | where pulled packages are kept |
-| `VANILLA_SCOOP_CONFIG` | where the saved key is kept |
-| `SCOOP_REGISTRY` | another registry website (default `https://yixuanxu-ai.github.io/scoop/`) |
-| `SCOOP_REPO` | another registry repository (default `yixuanxu-ai/scoop`) |
-| `SCOOP_GITHUB_API` | another GitHub API address |
+| `BLOCKS_API_KEY` | an API key to use without saving it (for CI) |
+| `VANILLA_BLOCKS_HOME` | where pulled packages are kept |
+| `VANILLA_BLOCKS_CONFIG` | where the saved key is kept |
+| `BLOCKS_REGISTRY` | another registry website (default `https://yixuanxu-ai.github.io/blocks/`) |
+| `BLOCKS_REPO` | another registry repository (default `yixuanxu-ai/blocks`) |
+| `BLOCKS_GITHUB_API` | another GitHub API address |
 | `NO_COLOR`, `FORCE_COLOR` | colour off, or on |
 
 ---
@@ -1524,7 +1566,7 @@ Terminals without Unicode get `#`, `+--` and `~` in place of the bar, tree and e
 | `vanilla.evaluate(model, dataset, device="auto", batch_size=8)` | quality only |
 | `vanilla.benchmark(model, dataset=None, device="auto", compare=(), batch_size=8, seconds=2.0, verbose=True)` | size, speed and quality |
 | `vanilla.zeros`, `ones`, `randn`, `tensor`, `manual_seed`, `enable_grad`, `no_grad` | tensors (see [Tensors](#tensors)) |
-| `vanilla.nn`, `vanilla.data`, `vanilla.scoop` | layers, datasets, packages |
+| `vanilla.nn`, `vanilla.data`, `vanilla.blocks` | layers, datasets, packages |
 | `vanilla.VanillaError`, `ShapeError`, `ConfigError`, `DataError`, `FormatError`, `EngineError` | errors |
 
 ### `nn.Model`
@@ -1573,7 +1615,7 @@ Terminals without Unicode get `#`, `+--` and `~` in place of the bar, tree and e
 | `VANILLA_PLAN=0` | run models layer by layer instead of through the fused plan |
 | `NO_COLOR` | plain output |
 | `VANILLA_NO_NOTICE=1` | no deprecation notice when vanilla is imported |
-| scoop's | see [scoop's environment variables](#scoops-environment-variables) |
+| `BLOCKS_*`, `VANILLA_BLOCKS_*` | see [The blocks tool's environment variables](#the-blocks-tools-environment-variables) |
 
 ## 27. Tutorial: a pedestrian detector
 
@@ -1625,7 +1667,7 @@ recall      0.791
 - **Video and webcams.** Extract frames (`ffmpeg -i clip.mp4 frames/%05d.jpg`) and pass the folder to `infer`.
 - **Larger built-in datasets** (COCO, VOC, Open Images, WIDER FACE...). Any dataset in the folder layout works.
 - **Tasks other than detection.**
-- **scoop:** packages hold blocks only, not trained weights or models, and a published version can't be withdrawn yet.
+- **blocks:** packages hold blocks only, not trained weights or models, and a published version can't be withdrawn yet.
 
 Asking for something that isn't here is an error that says so.
 
@@ -1637,7 +1679,7 @@ Asking for something that isn't here is an error that says so.
 | augmentation | random changes to the training pictures (flips, scaling, colour) so the model sees more variety |
 | batch | the pictures (16 by default) looked at in one training step |
 | BatchNorm | a layer that keeps the numbers in a good range |
-| block | a group of layers used as one; shared with scoop |
+| block | a group of layers used as one; shared with blocks |
 | box | a rectangle around an object: left, top, right, bottom |
 | channel | one of the grids of numbers a picture or map is made of |
 | checkpoint | a copy saved during training, so you can stop and continue |
@@ -1654,10 +1696,10 @@ Asking for something that isn't here is an error that says so.
 | loss | how wrong the model is; goes down while it learns |
 | mAP | the score: 0 useless, 1 perfect |
 | model | the detector: layers that turn a picture into boxes |
-| package | a scoop file of blocks: `publisher/package@version` |
-| publisher | the GitHub account that uploaded a scoop package |
+| package | a blocks file of blocks: `publisher/package@version` |
+| publisher | the GitHub account that uploaded a blocks package |
 | quantization | storing weights with fewer bits, for smaller files |
-| `.sop` | a scoop package file |
+| `.blk` | a blocks package file |
 | stride | how far a filter moves at each step; 2 halves the size |
 | training | learning from examples |
 | validation | checking on pictures the model does not learn from |
@@ -1669,8 +1711,8 @@ Asking for something that isn't here is an error that says so.
 - vanilla: <https://github.com/yixuanxu-ai/vanilla>, website <https://yixuanxu-ai.github.io/vanilla/>, PyPI
   <https://pypi.org/project/pyvanilla/>
 - The engine: <https://github.com/yixuanxu-ai/vanilla-core>
-- scoop's registry: <https://yixuanxu-ai.github.io/scoop/>, repository <https://github.com/yixuanxu-ai/scoop>
+- The blocks registry: <https://yixuanxu-ai.github.io/blocks/>, repository <https://github.com/yixuanxu-ai/blocks>
 - Problems and questions: <https://github.com/yixuanxu-ai/vanilla/issues>; a package problem:
-  <https://github.com/yixuanxu-ai/scoop/issues>
+  <https://github.com/yixuanxu-ai/blocks/issues>
 
-vanilla and scoop are AGPL-3.0-or-later, like the engine. Each scoop package has its own license, given in its `scoop.yml`.
+vanilla and blocks are AGPL-3.0-or-later, like the engine. Each blocks package has its own license, given in its `blocks.yml`.

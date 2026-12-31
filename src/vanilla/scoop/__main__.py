@@ -1,5 +1,5 @@
 import sys
 
-from .cli import main
+from vanilla.blocks.cli import old_main
 
-sys.exit(main())
+sys.exit(old_main())
